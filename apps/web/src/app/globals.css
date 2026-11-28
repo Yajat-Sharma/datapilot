@@ -1,0 +1,559 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #f5f5f7;
+  --bg-surface: #ffffff;
+  --bg-subtle: #fbfbfd;
+  --ink-primary: #1d1d1f;
+  --ink-secondary: #6e6e73;
+  --accent: #0071e3;
+  --accent-hover: #0077ed;
+  --border-hairline: rgba(0, 0, 0, 0.08);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.04);
+}
+
+html {
+  scroll-behavior: smooth;
+  color-scheme: light;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  accent-color: var(--accent);
+  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
+    Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Accessible skip link and visually-hidden utility */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.skip-link:focus {
+  position: fixed;
+  inset-block-start: 0.75rem;
+  inset-inline-start: 0.75rem;
+  z-index: 100;
+  padding: 0.625rem 1rem;
+  border-radius: 9999px;
+  background: var(--ink-primary);
+  color: #ffffff;
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+:where(a:any-link, button, input, [tabindex]):focus-visible {
+  outline: 2.5px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Responsive site navbar (modern-web-guidance: navbar) */
+.site-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 40;
+  background: rgba(251, 251, 253, 0.82);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-block-end: 1px solid var(--border-hairline);
+}
+
+.site-header.is-measuring * {
+  transition: none !important;
+}
+
+.header-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  max-inline-size: 72rem;
+  margin-inline: auto;
+  padding-inline: 1.25rem;
+  padding-block: 0.75rem;
+  overflow: hidden;
+}
+
+.header-inner > * {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.site-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.menu-button {
+  anchor-name: --menu-button;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-block-size: 2.25rem;
+  padding-inline: 0.875rem;
+  border-radius: 9999px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.site-menu {
+  position: fixed;
+  inset: auto;
+  /* Fallback offset before CSS Anchor Positioning */
+  inset-block-start: 4.25rem;
+  inset-block-start: anchor(--menu-button bottom);
+  inset-inline-end: 1rem;
+  inline-size: min(80dvw, 20rem);
+  max-inline-size: calc(100dvw - 2rem);
+  block-size: fit-content;
+  max-block-size: calc(100dvh - 6rem);
+  margin-block-start: 0.5rem;
+  padding: 0.5rem;
+  border-radius: 1rem;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.12);
+  overflow: auto;
+  list-style: none;
+}
+
+@supports not selector(:popover-open) {
+  [popover]:not(.\:popover-open) {
+    display: none;
+  }
+}
+
+.site-menu[popover]:is(:popover-open, .\:popover-open) {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.site-menu a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: 2.25rem;
+  padding-inline: 0.875rem;
+  padding-block: 0.45rem;
+  border-radius: 0.625rem;
+  color: var(--ink-secondary);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.site-menu a:hover {
+  color: var(--ink-primary);
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.site-menu a[aria-current="page"] {
+  color: var(--ink-primary);
+  font-weight: 600;
+  background: rgba(0, 113, 227, 0.08);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.site-header.is-wide .menu-button {
+  display: none;
+}
+
+.site-header.is-wide .site-menu {
+  position: static;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  inline-size: auto;
+  max-inline-size: none;
+  block-size: auto;
+  max-block-size: none;
+  overflow: visible;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.site-header.is-wide .site-menu::backdrop {
+  display: none;
+}
+
+.site-header.is-wide .site-menu a {
+  border-radius: 9999px;
+  padding-inline: 0.875rem;
+}
+
+@media (forced-colors: active) {
+  .site-menu a[aria-current="page"] {
+    outline: 2px solid Highlight;
+  }
+}
+
+/* Single-line filename truncation preserving .csv extension */
+.filename {
+  display: flex;
+  align-items: baseline;
+  min-inline-size: 0;
+  white-space: nowrap;
+}
+
+.filename > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Responsive CSV preview table (modern-web-guidance: responsive-table) */
+.table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(520px, 72dvh);
+  container-type: inline-size;
+  border-radius: 0.875rem;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+}
+
+.csv-preview-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.875rem;
+  text-align: left;
+}
+
+.csv-preview-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background: #f9f9fb;
+}
+
+.csv-preview-table thead th {
+  padding: 0.75rem 1rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  border-block-end: 1px solid var(--border-hairline);
+  white-space: nowrap;
+}
+
+.csv-preview-table tbody th[scope="row"] {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: #fcfcfd;
+  padding: 0.7rem 0.875rem;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  border-inline-end: 1px solid var(--border-hairline);
+  border-block-end: 1px solid rgba(0, 0, 0, 0.05);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.csv-preview-table tbody td {
+  padding: 0.7rem 1rem;
+  color: var(--ink-primary);
+  border-block-end: 1px solid rgba(0, 0, 0, 0.05);
+  max-inline-size: 18rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.csv-preview-table tbody tr:hover td,
+.csv-preview-table tbody tr:hover th[scope="row"] {
+  background: #f5f8ff;
+}
+
+@container (width < 580px) {
+  .csv-preview-table,
+  .csv-preview-table thead,
+  .csv-preview-table tbody,
+  .csv-preview-table tr,
+  .csv-preview-table th,
+  .csv-preview-table td {
+    display: block;
+  }
+
+  .csv-preview-table thead {
+    display: none;
+  }
+
+  .csv-preview-table tbody tr {
+    margin: 0.75rem;
+    border: 1px solid var(--border-hairline);
+    border-radius: 0.75rem;
+    overflow: hidden;
+    background: var(--bg-surface);
+  }
+
+  .csv-preview-table tbody th[scope="row"] {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    background: #f5f5f7;
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--border-hairline);
+  }
+
+  .csv-preview-table tbody td {
+    max-inline-size: none;
+    white-space: normal;
+    word-break: break-word;
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.625rem 0.875rem;
+  }
+
+  .csv-preview-table tbody td::before {
+    content: attr(data-label) ": ";
+    font-weight: 600;
+    color: var(--ink-secondary);
+    flex-shrink: 0;
+  }
+}
+
+/* Native determinate/indeterminate progress styling */
+.datapilot-progress {
+  inline-size: 100%;
+  block-size: 0.375rem;
+  border-radius: 9999px;
+  overflow: hidden;
+  border: 0;
+  accent-color: var(--accent);
+}
+
+/* Circular quality score ring (modern-web-guidance: progress-ring) */
+@property --value {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+.progress-ring-wrapper {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: fit-content;
+}
+
+progress.progress-ring {
+  --size: 136px;
+  --thickness: 12px;
+  --track-color: #e8e8ed;
+  --fill-color: var(--accent);
+  --value: attr(value type(<number>));
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: conic-gradient(var(--fill-color) calc(var(--value) * 1%), var(--track-color) 0);
+  background-clip: border-area;
+  border: var(--thickness) solid transparent;
+  background-origin: border-box;
+  transition: --value 0s ease-in-out;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  progress.progress-ring {
+    transition-duration: 0.45s;
+  }
+}
+
+progress.progress-ring[data-grade="Excellent"] {
+  --fill-color: #10b981;
+}
+
+progress.progress-ring[data-grade="Good"] {
+  --fill-color: #0071e3;
+}
+
+progress.progress-ring[data-grade="Fair"] {
+  --fill-color: #f59e0b;
+}
+
+progress.progress-ring[data-grade="Poor"] {
+  --fill-color: #e11d48;
+}
+
+progress.progress-ring::-webkit-progress-bar,
+progress.progress-ring::-webkit-progress-value,
+progress.progress-ring::-moz-progress-bar {
+  display: none;
+  background: none;
+}
+
+@supports not (background-clip: border-area) {
+  progress.progress-ring {
+    mask-image: radial-gradient(
+      transparent calc(50% - var(--thickness)),
+      black calc(50% - var(--thickness) + 0.5px)
+    );
+    border: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  progress.progress-ring {
+    forced-color-adjust: none;
+    --fill-color: CanvasText;
+    --track-color: Canvas;
+  }
+}
+
+.progress-ring-content {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+/* Fallback checkbox styling for browsers lacking accent-color */
+@supports not (accent-color: var(--accent)) {
+  .branded-check input[type="checkbox"].visually-hidden + span::before {
+    content: "";
+    display: inline-block;
+    width: 1rem;
+    height: 1rem;
+    margin-right: 0.5rem;
+    border: 1.5px solid #86868b;
+    border-radius: 0.25rem;
+    background: #ffffff;
+    vertical-align: middle;
+  }
+
+  .branded-check input[type="checkbox"]:checked + span::before {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+}
+
+/* Indeterminate loading spinner (modern-web-guidance: spinner) */
+@property --arc-start {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --arc-end {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --progress-dash-animation {
+  syntax: "*";
+  inherits: false;
+  initial-value: , progress-dash 2.4s ease-in-out infinite;
+}
+
+progress.loading-spinner:indeterminate::-webkit-progress-bar,
+progress.loading-spinner:indeterminate::-webkit-progress-value,
+progress.loading-spinner:indeterminate::-moz-progress-bar {
+  display: none;
+  background: none;
+}
+
+progress.loading-spinner:indeterminate {
+  --_from: calc(90deg + var(--arc-start, 0deg));
+  --_to: calc(90deg + var(--arc-end, 158deg));
+  --size: 44px;
+  --thickness: 3px;
+  --spinner-color: #0071e3;
+  --track-color: #e5e7eb;
+  --spinner-duration: 1.4s;
+  --_used-spinner-duration: var(--spinner-duration);
+
+  position: relative;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  appearance: none;
+  background: conic-gradient(
+      from var(--_from),
+      var(--spinner-color) calc(var(--_to) - var(--_from)),
+      transparent 0
+    )
+    var(--track-color);
+
+  @supports (background-clip: border-area) {
+    background-clip: border-area;
+    border: var(--thickness) solid transparent;
+    background-origin: border-box;
+  }
+
+  @supports not (background-clip: border-area) {
+    mask-image: radial-gradient(
+      farthest-side,
+      transparent calc(100% - var(--thickness)),
+      black calc(100% - var(--thickness))
+    );
+    border: 0;
+  }
+
+  @media (forced-colors: active) {
+    forced-color-adjust: none;
+    --spinner-color: CanvasText;
+    --track-color: Canvas;
+  }
+
+  animation:
+    progress-spin var(--_used-spinner-duration) linear infinite
+    var(--progress-dash-animation, );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  progress.loading-spinner:indeterminate {
+    --_used-spinner-duration: 6s;
+    --progress-dash-animation: ;
+    --arc-end: 158deg;
+  }
+}
+
+@keyframes progress-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@keyframes progress-dash {
+  from {
+    --arc-start: 0deg;
+    --arc-end: 8deg;
+  }
+  50% {
+    --arc-start: 100deg;
+    --arc-end: 350deg;
+  }
+  to {
+    --arc-start: 360deg;
+    --arc-end: 368deg;
+  }
+}

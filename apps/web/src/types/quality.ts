@@ -1,0 +1,161 @@
+import type { CellValue } from "@/types/upload";
+
+export type InferredColumnType = "numeric" | "categorical" | "boolean" | "datetime" | "text";
+
+export interface CategoryFrequency {
+  value: string;
+  count: number;
+  percentage: number;
+}
+
+export interface NumericStats {
+  mean: number | null;
+  median: number | null;
+  std: number | null;
+  min: number | null;
+  max: number | null;
+  q1: number | null;
+  q3: number | null;
+  iqr: number | null;
+  skewness: number | null;
+  outlier_lower_bound: number | null;
+  outlier_upper_bound: number | null;
+  outlier_count: number;
+  outlier_percentage: number;
+}
+
+export interface ColumnProfile {
+  name: string;
+  inferred_type: InferredColumnType;
+  pandas_dtype: string;
+  total_count: number;
+  non_null_count: number;
+  missing_count: number;
+  missing_percentage: number;
+  unique_count: number;
+  whitespace_issue_count: number;
+  quality_status: "good" | "warning" | "needs_attention";
+  issues: string[];
+  numeric_stats: NumericStats | null;
+  top_categories: CategoryFrequency[];
+}
+
+export interface QualityScoreBreakdown {
+  completeness_score: number;
+  uniqueness_score: number;
+  outlier_score: number;
+  formatting_score: number;
+  formula_summary: string;
+}
+
+export type CleaningOperationType =
+  | "remove_duplicates"
+  | "fill_missing_numeric"
+  | "fill_missing_categorical"
+  | "remove_columns"
+  | "convert_dtype"
+  | "trim_whitespace";
+
+export interface CleaningRecommendation {
+  id: string;
+  operation_type: CleaningOperationType;
+  title: string;
+  description: string;
+  impact_summary: string;
+  priority: "high" | "medium" | "low";
+  column: string | null;
+  suggested_params: Record<string, unknown>;
+}
+
+export interface DatasetProfileReport {
+  dataset_id: string;
+  filename: string;
+  version: number;
+  row_count: number;
+  column_count: number;
+  total_cells: number;
+  missing_cell_count: number;
+  missing_percentage: number;
+  duplicate_row_count: number;
+  duplicate_percentage: number;
+  quality_score: number;
+  quality_grade: "Excellent" | "Good" | "Fair" | "Poor";
+  score_breakdown: QualityScoreBreakdown;
+  columns: ColumnProfile[];
+  recommendations: CleaningRecommendation[];
+}
+
+export type TargetDtype = "integer" | "float" | "string" | "boolean" | "datetime";
+
+export interface CleaningOperation {
+  operation_type: CleaningOperationType;
+  columns: string[];
+  strategy?: "mean" | "median" | "mode" | "custom" | null;
+  custom_value?: string | null;
+  target_dtype?: TargetDtype | null;
+}
+
+export interface OperationChangeSummary {
+  operation_type: string;
+  description: string;
+  cells_changed: number;
+  rows_removed: number;
+  columns_removed: number;
+}
+
+export interface CleaningDiffSummary {
+  rows_before: number;
+  rows_after: number;
+  rows_removed: number;
+  columns_before: number;
+  columns_after: number;
+  columns_removed: number;
+  cells_changed: number;
+  total_affected_cells: number;
+  missing_cells_before: number;
+  missing_cells_after: number;
+  duplicate_rows_before: number;
+  duplicate_rows_after: number;
+  quality_score_before: number;
+  quality_score_after: number;
+  quality_score_delta: number;
+  operations_applied: OperationChangeSummary[];
+}
+
+export interface SnapshotMeta {
+  version: number;
+  label: string;
+  created_at: string;
+  row_count: number;
+  column_count: number;
+  quality_score: number;
+}
+
+export interface DatasetStateResponse {
+  dataset_id: string;
+  filename: string;
+  file_size_bytes: number;
+  current_version: number;
+  can_undo: boolean;
+  row_count: number;
+  column_count: number;
+  columns: string[];
+  preview_rows: Record<string, CellValue>[];
+  profile: DatasetProfileReport;
+  history: SnapshotMeta[];
+}
+
+export interface CleaningResponse {
+  dataset_id: string;
+  filename: string;
+  is_preview: boolean;
+  current_version: number;
+  can_undo: boolean;
+  diff: CleaningDiffSummary;
+  before_columns: string[];
+  before_preview_rows: Record<string, CellValue>[];
+  after_columns: string[];
+  after_preview_rows: Record<string, CellValue>[];
+  after_profile: DatasetProfileReport;
+  history: SnapshotMeta[];
+}

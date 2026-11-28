@@ -1,0 +1,30 @@
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+apps/web/.env*
+services/api/.env*
+
+# Python / FastAPI
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Node / Next.js
+node_modules/
+apps/web/.next/
+apps/web/out/
+apps/web/next-env.d.ts
+apps/web/AGENTS.md
+*.tsbuildinfo
+npm-debug.log*
+
+# Temporary caches & OS files
+.cache/
+.DS_Store
+Thumbs.db

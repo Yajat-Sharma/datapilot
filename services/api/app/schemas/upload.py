@@ -1,0 +1,51 @@
+"""Pydantic schemas for health check and CSV upload responses."""
+
+from typing import Literal, Union
+from pydantic import BaseModel, Field
+
+CellValue = Union[str, int, float, bool, None]
+
+
+class HealthResponse(BaseModel):
+    """Response returned by GET /health."""
+
+    status: str = Field(examples=["ok"])
+    service: str = Field(examples=["DataPilot API"])
+    version: str = Field(examples=["0.1.0"])
+    max_upload_mb: int = Field(examples=[10])
+
+
+class UploadPreviewResponse(BaseModel):
+    """Structured summary and 10-row preview returned by POST /api/upload."""
+
+    dataset_id: str | None = Field(
+        default=None,
+        description="Session identifier used by Phase 2 profiling and cleaning endpoints.",
+    )
+    filename: str = Field(description="Sanitized name of the uploaded CSV file.")
+    file_size_bytes: int = Field(ge=0, description="Exact byte size of the uploaded file.")
+    row_count: int = Field(ge=0, description="Total number of data rows in the CSV.")
+    column_count: int = Field(ge=1, description="Total number of columns in the CSV.")
+    columns: list[str] = Field(description="Ordered list of column names.")
+    preview_rows: list[dict[str, CellValue]] = Field(
+        description="First N rows (up to 10) serialized safely as JSON objects."
+    )
+
+
+class PdfUploadResponse(BaseModel):
+    """Structured extraction result returned by POST /api/upload/pdf."""
+
+    source_type: Literal["pdf"] = "pdf"
+    dataset_id: str | None = None
+    filename: str
+    file_size_bytes: int = Field(ge=0)
+    page_count: int = Field(ge=1)
+    table_count: int = Field(ge=0)
+    has_tables: bool
+    is_scanned: bool = False
+    word_count: int = Field(ge=0)
+    extracted_text_preview: str = ""
+    row_count: int = Field(default=0, ge=0)
+    column_count: int = Field(default=0, ge=0)
+    columns: list[str] = Field(default_factory=list)
+    preview_rows: list[dict[str, CellValue]] = Field(default_factory=list)

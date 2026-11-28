@@ -1,0 +1,391 @@
+"use client";
+
+import { useState } from "react";
+import { Eye, History, Play, Plus, RotateCcw, Trash2, Undo2 } from "lucide-react";
+import type {
+  CleaningOperation,
+  CleaningOperationType,
+  ColumnProfile,
+  SnapshotMeta,
+  TargetDtype,
+} from "@/types/quality";
+
+interface CleaningWorkbenchProps {
+  columns: ColumnProfile[];
+  queuedOperations: CleaningOperation[];
+  history: SnapshotMeta[];
+  currentVersion: number;
+  canUndo: boolean;
+  isBusy: boolean;
+  onAddOperation: (operation: CleaningOperation) => void;
+  onRemoveOperation: (index: number) => void;
+  onClearQueue: () => void;
+  onPreview: () => void;
+  onApply: () => void;
+  onUndo: () => void;
+  onReset: () => void;
+}
+
+function describeOperation(op: CleaningOperation): string {
+  switch (op.operation_type) {
+    case "remove_duplicates":
+      return "Remove duplicate rows (keep first)";
+    case "fill_missing_numeric":
+      return `Fill missing numeric (${op.strategy}) in ${op.columns.join(", ")}`;
+    case "fill_missing_categorical":
+      return op.strategy === "custom"
+        ? `Fill missing in ${op.columns.join(", ")} with "${op.custom_value}"`
+        : `Fill missing in ${op.columns.join(", ")} with mode`;
+    case "remove_columns":
+      return `Remove column(s): ${op.columns.join(", ")}`;
+    case "convert_dtype":
+      return `Convert ${op.columns[0]} to ${op.target_dtype}`;
+    case "trim_whitespace":
+      return op.columns.length > 0
+        ? `Trim whitespace in ${op.columns.join(", ")}`
+        : "Trim whitespace in all text columns";
+  }
+}
+
+export function CleaningWorkbench({
+  columns,
+  queuedOperations,
+  history,
+  currentVersion,
+  canUndo,
+  isBusy,
+  onAddOperation,
+  onRemoveOperation,
+  onClearQueue,
+  onPreview,
+  onApply,
+  onUndo,
+  onReset,
+}: CleaningWorkbenchProps) {
+  const [opType, setOpType] = useState<CleaningOperationType>("remove_duplicates");
+  const [selectedColumn, setSelectedColumn] = useState<string>(columns[0]?.name ?? "");
+  const [numericStrategy, setNumericStrategy] = useState<"mean" | "median">("median");
+  const [catStrategy, setCatStrategy] = useState<"mode" | "custom">("mode");
+  const [customValue, setCustomValue] = useState<string>("Unknown");
+  const [targetDtype, setTargetDtype] = useState<TargetDtype>("float");
+  const [trimAllText, setTrimAllText] = useState<boolean>(true);
+
+  const effectiveCol =
+    columns.some((c) => c.name === selectedColumn) ? selectedColumn : columns[0]?.name ?? "";
+
+  const handleAddClick = () => {
+    if (opType === "remove_duplicates") {
+      onAddOperation({ operation_type: "remove_duplicates", columns: [] });
+      return;
+    }
+    if (!effectiveCol && !(opType === "trim_whitespace" && trimAllText)) {
+      return;
+    }
+
+    if (opType === "fill_missing_numeric") {
+      onAddOperation({
+        operation_type: "fill_missing_numeric",
+        columns: [effectiveCol],
+        strategy: numericStrategy,
+      });
+    } else if (opType === "fill_missing_categorical") {
+      onAddOperation({
+        operation_type: "fill_missing_categorical",
+        columns: [effectiveCol],
+        strategy: catStrategy,
+        custom_value: catStrategy === "custom" ? customValue : null,
+      });
+    } else if (opType === "remove_columns") {
+      onAddOperation({
+        operation_type: "remove_columns",
+        columns: [effectiveCol],
+      });
+    } else if (opType === "convert_dtype") {
+      onAddOperation({
+        operation_type: "convert_dtype",
+        columns: [effectiveCol],
+        target_dtype: targetDtype,
+      });
+    } else if (opType === "trim_whitespace") {
+      onAddOperation({
+        operation_type: "trim_whitespace",
+        columns: trimAllText ? [] : [effectiveCol],
+      });
+    }
+  };
+
+  return (
+    <section
+      aria-labelledby="workbench-heading"
+      className="space-y-6 rounded-3xl border border-black/8 bg-white p-6 shadow-[var(--shadow-card)] sm:p-7"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 id="workbench-heading" className="text-base font-semibold text-[#1d1d1f]">
+            Cleaning Workbench
+          </h2>
+          <p className="mt-0.5 text-xs text-[#6e6e73]">
+            Build operations, preview before-and-after diffs safely, then apply or undo at any
+            time.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={!canUndo || isBusy}
+            onClick={onUndo}
+            className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-[#fbfbfd] px-3.5 py-1.5 text-xs font-medium text-[#1d1d1f] transition hover:bg-[#f5f5f7] disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            <Undo2 className="size-3.5" aria-hidden="true" />
+            <span>Undo</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={!canUndo || isBusy}
+            onClick={onReset}
+            className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-[#fbfbfd] px-3.5 py-1.5 text-xs font-medium text-[#1d1d1f] transition hover:bg-[#f5f5f7] disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            <RotateCcw className="size-3.5" aria-hidden="true" />
+            <span>Reset to Original</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Add operation form */}
+      <div className="grid grid-cols-1 gap-3 rounded-2xl border border-black/6 bg-[#fbfbfd] p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div>
+          <label htmlFor="op-type-select" className="block text-xs font-medium text-[#6e6e73]">
+            Operation
+          </label>
+          <select
+            id="op-type-select"
+            value={opType}
+            onChange={(e) => setOpType(e.target.value as CleaningOperationType)}
+            className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-sm text-[#1d1d1f]"
+          >
+            <option value="remove_duplicates">Remove duplicate rows</option>
+            <option value="fill_missing_numeric">Fill missing numeric</option>
+            <option value="fill_missing_categorical">Fill missing categorical</option>
+            <option value="trim_whitespace">Trim text whitespace</option>
+            <option value="convert_dtype">Convert column data type</option>
+            <option value="remove_columns">Remove selected column</option>
+          </select>
+        </div>
+
+        {opType !== "remove_duplicates" && (
+          <div>
+            <label htmlFor="op-column-select" className="block text-xs font-medium text-[#6e6e73]">
+              Target Column
+            </label>
+            <select
+              id="op-column-select"
+              value={effectiveCol}
+              disabled={opType === "trim_whitespace" && trimAllText}
+              onChange={(e) => setSelectedColumn(e.target.value)}
+              className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-sm text-[#1d1d1f] disabled:opacity-50"
+            >
+              {columns.map((col) => (
+                <option key={col.name} value={col.name}>
+                  {col.name} ({col.inferred_type})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {opType === "fill_missing_numeric" && (
+          <div>
+            <label htmlFor="numeric-strategy" className="block text-xs font-medium text-[#6e6e73]">
+              Fill Strategy
+            </label>
+            <select
+              id="numeric-strategy"
+              value={numericStrategy}
+              onChange={(e) => setNumericStrategy(e.target.value as "mean" | "median")}
+              className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-sm text-[#1d1d1f]"
+            >
+              <option value="median">Median</option>
+              <option value="mean">Mean</option>
+            </select>
+          </div>
+        )}
+
+        {opType === "fill_missing_categorical" && (
+          <>
+            <div>
+              <label htmlFor="cat-strategy" className="block text-xs font-medium text-[#6e6e73]">
+                Fill Strategy
+              </label>
+              <select
+                id="cat-strategy"
+                value={catStrategy}
+                onChange={(e) => setCatStrategy(e.target.value as "mode" | "custom")}
+                className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-sm text-[#1d1d1f]"
+              >
+                <option value="mode">Mode (most frequent)</option>
+                <option value="custom">Custom value</option>
+              </select>
+            </div>
+            {catStrategy === "custom" && (
+              <div>
+                <label htmlFor="custom-fill-val" className="block text-xs font-medium text-[#6e6e73]">
+                  Custom Fill Value
+                </label>
+                <input
+                  id="custom-fill-val"
+                  type="text"
+                  value={customValue}
+                  onChange={(e) => setCustomValue(e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-sm text-[#1d1d1f]"
+                />
+              </div>
+            )}
+          </>
+        )}
+
+        {opType === "convert_dtype" && (
+          <div>
+            <label htmlFor="target-dtype-select" className="block text-xs font-medium text-[#6e6e73]">
+              Target Type
+            </label>
+            <select
+              id="target-dtype-select"
+              value={targetDtype}
+              onChange={(e) => setTargetDtype(e.target.value as TargetDtype)}
+              className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-sm text-[#1d1d1f]"
+            >
+              <option value="integer">Integer</option>
+              <option value="float">Float (decimal)</option>
+              <option value="string">String (text)</option>
+              <option value="boolean">Boolean</option>
+              <option value="datetime">Datetime</option>
+            </select>
+          </div>
+        )}
+
+        {opType === "trim_whitespace" && (
+          <div className="flex items-end pb-1.5">
+            <label
+              htmlFor="trim-all-checkbox"
+              className="branded-check inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-[#1d1d1f]"
+            >
+              <input
+                id="trim-all-checkbox"
+                type="checkbox"
+                checked={trimAllText}
+                onChange={(e) => setTrimAllText(e.target.checked)}
+                className="size-4 rounded"
+              />
+              <span>Apply to all text columns</span>
+            </label>
+          </div>
+        )}
+
+        <div className="flex items-end">
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={handleAddClick}
+            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#1d1d1f] px-4 py-2 text-sm font-medium text-white transition hover:bg-black disabled:opacity-50"
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            <span>Add Operation</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Queued Operations */}
+      <div>
+        <div className="flex items-center justify-between">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6e6e73]">
+            Queued Operations ({queuedOperations.length})
+          </h3>
+          {queuedOperations.length > 0 && (
+            <button
+              type="button"
+              onClick={onClearQueue}
+              className="text-xs font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+            >
+              Clear queue
+            </button>
+          )}
+        </div>
+
+        {queuedOperations.length === 0 ? (
+          <p className="mt-2 rounded-2xl border border-dashed border-black/10 bg-[#fbfbfd] p-4 text-xs text-[#6e6e73]">
+            Queue one or more recommendations or custom operations above to preview exact cell and
+            row changes.
+          </p>
+        ) : (
+          <ul className="mt-2.5 space-y-2">
+            {queuedOperations.map((op, index) => (
+              <li
+                key={`${op.operation_type}-${index}`}
+                className="flex items-center justify-between gap-3 rounded-2xl border border-black/6 bg-[#fbfbfd] px-4 py-2.5 text-sm"
+              >
+                <span className="text-[#1d1d1f]">
+                  <span className="mr-2 font-mono text-xs text-[#86868b]">{index + 1}.</span>
+                  {describeOperation(op)}
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Remove queued operation ${index + 1}`}
+                  onClick={() => onRemoveOperation(index)}
+                  className="rounded-full p-1 text-[#6e6e73] hover:bg-black/5 hover:text-rose-600"
+                >
+                  <Trash2 className="size-3.5" aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className="mt-4 flex flex-wrap gap-3">
+          <button
+            type="button"
+            disabled={queuedOperations.length === 0 || isBusy}
+            onClick={onPreview}
+            className="inline-flex items-center gap-2 rounded-full border border-[#0071e3] bg-white px-5 py-2 text-sm font-medium text-[#0071e3] transition hover:bg-[#0071e3]/5 disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            <Eye className="size-4" aria-hidden="true" />
+            <span>Preview Changes</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={queuedOperations.length === 0 || isBusy}
+            onClick={onApply}
+            className="inline-flex items-center gap-2 rounded-full bg-[#0071e3] px-5 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-[#0077ed] disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            <Play className="size-4" aria-hidden="true" />
+            <span>Apply Cleaning</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Reversible Snapshot History */}
+      <div className="border-t border-black/6 pt-4">
+        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#6e6e73]">
+          <History className="size-3.5" aria-hidden="true" />
+          <span>Snapshot History (v{currentVersion} active)</span>
+        </div>
+        <ol className="mt-2.5 flex flex-wrap gap-2">
+          {history.map((snap) => (
+            <li
+              key={snap.version}
+              className={`rounded-full border px-3 py-1 text-xs ${
+                snap.version === currentVersion
+                  ? "border-[#0071e3]/40 bg-[#0071e3]/8 font-semibold text-[#0071e3]"
+                  : "border-black/8 bg-[#fbfbfd] text-[#6e6e73]"
+              }`}
+            >
+              v{snap.version}: {snap.label} ({snap.quality_score}/100)
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}

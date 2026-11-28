@@ -1,0 +1,66 @@
+import type { RecentAnalysisRecord, UploadPreviewResponse } from "@/types/upload";
+
+const STORAGE_KEY = "datapilot_recent_analyses_v1";
+const MAX_RECENT_ITEMS = 6;
+
+export function loadRecentAnalyses(): RecentAnalysisRecord[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed;
+  } catch {
+    return [];
+  }
+}
+
+export function saveRecentAnalysis(upload: UploadPreviewResponse): RecentAnalysisRecord[] {
+  const existing = loadRecentAnalyses();
+  const nextRecord: RecentAnalysisRecord = {
+    ...upload,
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    uploaded_at: new Date().toISOString(),
+  };
+
+  const deduped = existing.filter(
+    (item) =>
+      !(
+        item.filename === upload.filename &&
+        item.file_size_bytes === upload.file_size_bytes &&
+        item.row_count === upload.row_count
+      )
+  );
+
+  const updated = [nextRecord, ...deduped].slice(0, MAX_RECENT_ITEMS);
+
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    } catch {
+      // Ignore quota/storage restrictions in private browsing modes.
+    }
+  }
+
+  return updated;
+}
+
+export function clearRecentAnalyses(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Ignore storage access errors.
+  }
+}
+
+export function getLatestDatasetId(): string | null {
+  const items = loadRecentAnalyses();
+  for (const item of items) {
+    if (item.dataset_id) {
+      return item.dataset_id;
+    }
+  }
+  return null;
+}

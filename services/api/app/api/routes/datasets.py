@@ -1,0 +1,228 @@
+"""Phase 2 dataset profiling, reversible cleaning preview/apply, undo, and reset endpoints."""
+
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, Query
+from fastapi.responses import Response
+
+from app.core.config import Settings, get_settings
+from app.schemas.cleaning import CleaningRequest, CleaningResponse, DatasetStateResponse
+from app.schemas.profiling import DatasetProfileReport
+from app.services.cleaner import compute_snapshot_diff, run_cleaning_pipeline
+from app.services.dataset_store import DatasetStore, get_dataset_store
+from app.services.serializers import dataframe_to_preview_rows
+
+router = APIRouter(prefix="/api/datasets", tags=["datasets"])
+
+
+@router.get("/{dataset_id}", response_model=DatasetStateResponse)
+async def get_dataset_state(
+    dataset_id: str,
+    settings: Settings = Depends(get_settings),
+    store: DatasetStore = Depends(get_dataset_store),
+) -> DatasetStateResponse:
+    """Return the active snapshot's preview, profile report, and snapshot history."""
+    session = store.get_session(dataset_id)
+    snap = session.current_snapshot
+    columns = [str(col) for col in snap.df.columns.tolist()]
+
+    return DatasetStateResponse(
+        dataset_id=session.dataset_id,
+        filename=session.filename,
+        file_size_bytes=session.file_size_bytes,
+        current_version=snap.version,
+        can_undo=session.can_undo,
+        row_count=int(snap.df.shape[0]),
+        column_count=int(snap.df.shape[1]),
+        columns=columns,
+        preview_rows=dataframe_to_preview_rows(snap.df, limit=settings.preview_row_limit),
+        profile=snap.profile,
+        history=session.history_metadata(),
+    )
+
+
+@router.get("/{dataset_id}/profile", response_model=DatasetProfileReport)
+async def get_dataset_profile(
+    dataset_id: str,
+    store: DatasetStore = Depends(get_dataset_store),
+) -> DatasetProfileReport:
+    """Return the full Phase 2 quality profile and recommendations for the active snapshot."""
+    session = store.get_session(dataset_id)
+    return session.current_snapshot.profile
+
+
+@router.post("/{dataset_id}/clean/preview", response_model=CleaningResponse)
+async def preview_cleaning(
+    dataset_id: str,
+    payload: CleaningRequest,
+    settings: Settings = Depends(get_settings),
+    store: DatasetStore = Depends(get_dataset_store),
+) -> CleaningResponse:
+    """Run cleaning operations on a deep copy without mutating the dataset session."""
+    session = store.get_session(dataset_id)
+    current = session.current_snapshot
+
+    cleaned_df, after_profile, diff_summary = run_cleaning_pipeline(
+        source_df=current.df,
+        operations=payload.operations,
+        dataset_id=session.dataset_id,
+        filename=session.filename,
+        before_profile=current.profile,
+        next_version=current.version,
+    )
+
+    return CleaningResponse(
+        dataset_id=session.dataset_id,
+        filename=session.filename,
+        is_preview=True,
+        current_version=current.version,
+        can_undo=session.can_undo,
+        diff=diff_summary,
+        before_columns=[str(c) for c in current.df.columns.tolist()],
+        before_preview_rows=dataframe_to_preview_rows(current.df, limit=settings.preview_row_limit),
+        after_columns=[str(c) for c in cleaned_df.columns.tolist()],
+        after_preview_rows=dataframe_to_preview_rows(cleaned_df, limit=settings.preview_row_limit),
+        after_profile=after_profile,
+        history=session.history_metadata(),
+    )
+
+
+@router.post("/{dataset_id}/clean/apply", response_model=CleaningResponse)
+async def apply_cleaning(
+    dataset_id: str,
+    payload: CleaningRequest,
+    settings: Settings = Depends(get_settings),
+    store: DatasetStore = Depends(get_dataset_store),
+) -> CleaningResponse:
+    """Apply cleaning operations as a new reversible snapshot while preserving the original data."""
+    session = store.get_session(dataset_id)
+    before = session.current_snapshot
+
+    cleaned_df, _after_profile, diff_summary = run_cleaning_pipeline(
+        source_df=before.df,
+        operations=payload.operations,
+        dataset_id=session.dataset_id,
+        filename=session.filename,
+        before_profile=before.profile,
+        next_version=before.version + 1,
+    )
+
+    label = "; ".join(op.description for op in diff_summary.operations_applied)
+    updated_session = store.commit_snapshot(
+        dataset_id=dataset_id,
+        cleaned_df=cleaned_df,
+        label=label,
+        diff_summary=diff_summary,
+    )
+    after = updated_session.current_snapshot
+
+    return CleaningResponse(
+        dataset_id=updated_session.dataset_id,
+        filename=updated_session.filename,
+        is_preview=False,
+        current_version=after.version,
+        can_undo=updated_session.can_undo,
+        diff=diff_summary,
+        before_columns=[str(c) for c in before.df.columns.tolist()],
+        before_preview_rows=dataframe_to_preview_rows(before.df, limit=settings.preview_row_limit),
+        after_columns=[str(c) for c in after.df.columns.tolist()],
+        after_preview_rows=dataframe_to_preview_rows(after.df, limit=settings.preview_row_limit),
+        after_profile=after.profile,
+        history=updated_session.history_metadata(),
+    )
+
+
+@router.post("/{dataset_id}/undo", response_model=CleaningResponse)
+async def undo_cleaning(
+    dataset_id: str,
+    settings: Settings = Depends(get_settings),
+    store: DatasetStore = Depends(get_dataset_store),
+) -> CleaningResponse:
+    """Revert the most recent cleaning snapshot and return the restored dataset state."""
+    updated_session, removed_snapshot = store.undo(dataset_id)
+    restored = updated_session.current_snapshot
+    diff = compute_snapshot_diff(
+        previous_df=removed_snapshot.df,
+        previous_profile=removed_snapshot.profile,
+        restored_df=restored.df,
+        restored_profile=restored.profile,
+        label=f"Undid v{removed_snapshot.version}: {removed_snapshot.label}",
+    )
+
+    return CleaningResponse(
+        dataset_id=updated_session.dataset_id,
+        filename=updated_session.filename,
+        is_preview=False,
+        current_version=restored.version,
+        can_undo=updated_session.can_undo,
+        diff=diff,
+        before_columns=[str(c) for c in removed_snapshot.df.columns.tolist()],
+        before_preview_rows=dataframe_to_preview_rows(
+            removed_snapshot.df, limit=settings.preview_row_limit
+        ),
+        after_columns=[str(c) for c in restored.df.columns.tolist()],
+        after_preview_rows=dataframe_to_preview_rows(restored.df, limit=settings.preview_row_limit),
+        after_profile=restored.profile,
+        history=updated_session.history_metadata(),
+    )
+
+
+@router.post("/{dataset_id}/reset", response_model=CleaningResponse)
+async def reset_to_original(
+    dataset_id: str,
+    settings: Settings = Depends(get_settings),
+    store: DatasetStore = Depends(get_dataset_store),
+) -> CleaningResponse:
+    """Restore the immutable original uploaded dataset (version 0)."""
+    updated_session, previous_snapshot = store.reset(dataset_id)
+    original = updated_session.current_snapshot
+    diff = compute_snapshot_diff(
+        previous_df=previous_snapshot.df,
+        previous_profile=previous_snapshot.profile,
+        restored_df=original.df,
+        restored_profile=original.profile,
+        label="Restored original uploaded dataset (v0)",
+    )
+
+    return CleaningResponse(
+        dataset_id=updated_session.dataset_id,
+        filename=updated_session.filename,
+        is_preview=False,
+        current_version=original.version,
+        can_undo=updated_session.can_undo,
+        diff=diff,
+        before_columns=[str(c) for c in previous_snapshot.df.columns.tolist()],
+        before_preview_rows=dataframe_to_preview_rows(
+            previous_snapshot.df, limit=settings.preview_row_limit
+        ),
+        after_columns=[str(c) for c in original.df.columns.tolist()],
+        after_preview_rows=dataframe_to_preview_rows(original.df, limit=settings.preview_row_limit),
+        after_profile=original.profile,
+        history=updated_session.history_metadata(),
+    )
+
+
+@router.get("/{dataset_id}/export")
+async def export_dataset_csv(
+    dataset_id: str,
+    version: int | None = Query(
+        default=None,
+        ge=0,
+        description="Optional snapshot version to export; defaults to the currently active version.",
+    ),
+    store: DatasetStore = Depends(get_dataset_store),
+) -> Response:
+    """Download the requested dataset snapshot as a UTF-8 CSV attachment."""
+    session, snapshot = store.get_snapshot(dataset_id, version=version)
+    csv_text = snapshot.df.to_csv(index=False)
+    stem = Path(session.filename).stem or "dataset"
+    download_name = f"{stem}_v{snapshot.version}_cleaned.csv"
+
+    return Response(
+        content=csv_text.encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{download_name}"',
+            "Cache-Control": "no-store",
+        },
+    )

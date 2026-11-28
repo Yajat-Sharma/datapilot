@@ -1,0 +1,129 @@
+"""Pydantic schemas for reversible data cleaning operations, previews, and diffs."""
+
+from typing import Literal
+from pydantic import BaseModel, Field, model_validator
+
+from app.schemas.profiling import DatasetProfileReport
+from app.schemas.upload import CellValue
+
+
+class CleaningOperation(BaseModel):
+    """Single user-selected cleaning transformation."""
+
+    operation_type: Literal[
+        "remove_duplicates",
+        "fill_missing_numeric",
+        "fill_missing_categorical",
+        "remove_columns",
+        "convert_dtype",
+        "trim_whitespace",
+    ]
+    columns: list[str] = Field(default_factory=list)
+    strategy: Literal["mean", "median", "mode", "custom"] | None = None
+    custom_value: str | None = None
+    target_dtype: Literal["integer", "float", "string", "boolean", "datetime"] | None = None
+
+    @model_validator(mode="after")
+    def validate_operation_fields(self) -> "CleaningOperation":
+        if self.operation_type == "fill_missing_numeric":
+            if not self.columns:
+                raise ValueError("fill_missing_numeric requires at least one column.")
+            if self.strategy not in ("mean", "median"):
+                raise ValueError("fill_missing_numeric strategy must be 'mean' or 'median'.")
+        elif self.operation_type == "fill_missing_categorical":
+            if not self.columns:
+                raise ValueError("fill_missing_categorical requires at least one column.")
+            if self.strategy not in ("mode", "custom"):
+                raise ValueError("fill_missing_categorical strategy must be 'mode' or 'custom'.")
+            if self.strategy == "custom" and (self.custom_value is None or self.custom_value == ""):
+                raise ValueError("fill_missing_categorical with strategy 'custom' requires custom_value.")
+        elif self.operation_type == "remove_columns":
+            if not self.columns:
+                raise ValueError("remove_columns requires at least one column.")
+        elif self.operation_type == "convert_dtype":
+            if len(self.columns) != 1:
+                raise ValueError("convert_dtype requires exactly one target column.")
+            if self.target_dtype is None:
+                raise ValueError("convert_dtype requires target_dtype.")
+        return self
+
+
+class CleaningRequest(BaseModel):
+    """Ordered pipeline of cleaning operations to preview or apply."""
+
+    operations: list[CleaningOperation] = Field(min_length=1)
+
+
+class OperationChangeSummary(BaseModel):
+    """Per-operation change metrics recorded during preview or apply."""
+
+    operation_type: str
+    description: str
+    cells_changed: int = Field(ge=0)
+    rows_removed: int = Field(ge=0)
+    columns_removed: int = Field(ge=0)
+
+
+class CleaningDiffSummary(BaseModel):
+    """Exact before-and-after change report for a cleaning pipeline."""
+
+    rows_before: int = Field(ge=0)
+    rows_after: int = Field(ge=0)
+    rows_removed: int = Field(ge=0)
+    columns_before: int = Field(ge=0)
+    columns_after: int = Field(ge=0)
+    columns_removed: int = Field(ge=0)
+    cells_changed: int = Field(ge=0)
+    total_affected_cells: int = Field(ge=0)
+    missing_cells_before: int = Field(ge=0)
+    missing_cells_after: int = Field(ge=0)
+    duplicate_rows_before: int = Field(ge=0)
+    duplicate_rows_after: int = Field(ge=0)
+    quality_score_before: float = Field(ge=0.0, le=100.0)
+    quality_score_after: float = Field(ge=0.0, le=100.0)
+    quality_score_delta: float
+    operations_applied: list[OperationChangeSummary]
+
+
+class SnapshotMeta(BaseModel):
+    """Metadata for one version in a dataset's reversible snapshot history."""
+
+    version: int = Field(ge=0)
+    label: str
+    created_at: str
+    row_count: int = Field(ge=0)
+    column_count: int = Field(ge=1)
+    quality_score: float = Field(ge=0.0, le=100.0)
+
+
+class DatasetStateResponse(BaseModel):
+    """Current state and preview of an active dataset session."""
+
+    dataset_id: str
+    filename: str
+    file_size_bytes: int = Field(ge=0)
+    current_version: int = Field(ge=0)
+    can_undo: bool
+    row_count: int = Field(ge=0)
+    column_count: int = Field(ge=1)
+    columns: list[str]
+    preview_rows: list[dict[str, CellValue]]
+    profile: DatasetProfileReport
+    history: list[SnapshotMeta]
+
+
+class CleaningResponse(BaseModel):
+    """Response returned by clean/preview, clean/apply, undo, and reset."""
+
+    dataset_id: str
+    filename: str
+    is_preview: bool
+    current_version: int = Field(ge=0)
+    can_undo: bool
+    diff: CleaningDiffSummary
+    before_columns: list[str]
+    before_preview_rows: list[dict[str, CellValue]]
+    after_columns: list[str]
+    after_preview_rows: list[dict[str, CellValue]]
+    after_profile: DatasetProfileReport
+    history: list[SnapshotMeta]
