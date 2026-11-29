@@ -137,6 +137,80 @@ export function BeforeAfterComparison({ comparison }: BeforeAfterComparisonProps
         </div>
       </div>
 
+      {/* Statistical Distortion / Distribution Drift Guard */}
+      {diff.column_drift && diff.column_drift.length > 0 && (
+        <div
+          aria-label="Statistical Distortion Guard"
+          className="mt-4 rounded-2xl border border-black/8 bg-[#fbfbfd] p-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-xs font-semibold text-[#1d1d1f]">
+                Statistical Distortion Guard
+              </h3>
+              <p className="text-[11px] text-[#6e6e73]">
+                Measures how numeric imputation or type conversion shifts column mean, median, and spread.
+              </p>
+            </div>
+          </div>
+          <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {diff.column_drift.map((drift) => {
+              const badgeClass =
+                drift.distortion_level === "high"
+                  ? "bg-rose-50 text-rose-700 border-rose-200"
+                  : drift.distortion_level === "moderate"
+                  ? "bg-amber-50 text-amber-800 border-amber-200"
+                  : "bg-emerald-50 text-emerald-700 border-emerald-200";
+              return (
+                <div
+                  key={drift.column}
+                  className="rounded-xl border border-black/6 bg-white p-3 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-semibold text-[#1d1d1f]">
+                      {drift.column}
+                    </span>
+                    <span
+                      className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase ${badgeClass}`}
+                    >
+                      {drift.distortion_level} drift
+                    </span>
+                  </div>
+                  <dl className="mt-2 space-y-1 text-[11px] text-[#6e6e73]">
+                    <div className="flex justify-between gap-2">
+                      <dt>Mean</dt>
+                      <dd className="font-medium text-[#1d1d1f]">
+                        {drift.mean_before ?? "—"} → {drift.mean_after ?? "—"}
+                        {drift.mean_shift_pct !== null && (
+                          <span className="ml-1 text-[#6e6e73]">
+                            ({drift.mean_shift_pct > 0 ? "+" : ""}
+                            {drift.mean_shift_pct}%)
+                          </span>
+                        )}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <dt>Median</dt>
+                      <dd className="font-medium text-[#1d1d1f]">
+                        {drift.median_before ?? "—"} → {drift.median_after ?? "—"}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <dt>Std shift</dt>
+                      <dd className="font-medium text-[#1d1d1f]">
+                        {drift.std_shift_pct !== null
+                          ? `${drift.std_shift_pct > 0 ? "+" : ""}${drift.std_shift_pct}%`
+                          : "—"}
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Before vs After Table Toggle */}
       <div>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

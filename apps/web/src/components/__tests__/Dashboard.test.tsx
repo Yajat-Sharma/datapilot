@@ -43,9 +43,14 @@ describe("DataPilot Redesigned Intake & Processing Journey (Screens 1 & 2)", () 
     fireEvent.change(input, { target: { files: [csvFile] } });
 
     expect(screen.getByText(/CSV Dataset/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Open CSV preview/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Replace/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Remove/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Analyze my file/i })).toBeInTheDocument();
+
+    // Clicking Open CSV expands inline quick preview
+    fireEvent.click(screen.getByRole("button", { name: /Open CSV preview/i }));
+    expect(await screen.findByText("Alice")).toBeInTheDocument();
 
     // Remove clears the staged file
     fireEvent.click(screen.getByRole("button", { name: /Remove/i }));

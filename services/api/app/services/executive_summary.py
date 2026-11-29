@@ -150,6 +150,45 @@ def _detect_dataset_domain(
             rationale=f"Identified customer and activity columns ({', '.join(matched.values())}).",
         )
 
+    # Operational signals
+    op_entity_col = _find_matching_column(
+        all_cols,
+        ("ticket", "incident", "task", "shipment", "delivery", "request", "workorder", "job", "issue", "case"),
+    )
+    op_timing_col = _find_matching_column(
+        numeric_cols,
+        ("duration", "latency", "resolution", "sla", "downtime", "wait", "lead_time", "cycle_time", "throughput", "delay", "hours", "minutes"),
+    )
+    op_status_col = _find_matching_column(
+        categorical_cols,
+        ("status", "priority", "severity", "stage", "state"),
+    )
+    op_owner_col = _find_matching_column(
+        all_cols,
+        ("team", "agent", "assignee", "warehouse", "facility", "department", "operator"),
+        excluded={op_entity_col or "", op_status_col or ""},
+    )
+
+    operational_signals = sum(1 for x in (op_entity_col, op_timing_col, op_status_col, op_owner_col) if x is not None)
+    if (op_entity_col or op_timing_col) and operational_signals >= 2:
+        matched = {
+            k: v
+            for k, v in {
+                "work_item": op_entity_col,
+                "timing": op_timing_col,
+                "status": op_status_col,
+                "owner": op_owner_col,
+            }.items()
+            if v is not None
+        }
+        return DomainDetectionResult(
+            domain="operational",
+            domain_label="Operational Dataset",
+            confidence="high" if len(matched) >= 3 else "medium",
+            matched_columns=matched,
+            rationale=f"Identified operational workflow columns ({', '.join(matched.values())}).",
+        )
+
     return DomainDetectionResult(
         domain="generic",
         domain_label="General Tabular Dataset",
@@ -330,6 +369,44 @@ def _build_headline_metrics(
                 )
             )
 
+    elif domain_info.domain == "operational":
+        timing_col = matched.get("timing")
+        work_col = matched.get("work_item")
+        status_col = matched.get("status")
+        if timing_col and timing_col in numeric_by_name and numeric_by_name[timing_col].count > 0:
+            stat = numeric_by_name[timing_col]
+            metrics.append(
+                KeyMetricHighlight(
+                    id="metric-op-timing",
+                    label=f"Average ({timing_col})",
+                    value_formatted=_fmt_number(stat.mean),
+                    source_column=timing_col,
+                    context=f"Median {_fmt_number(stat.median)} (max {_fmt_number(stat.max)})",
+                )
+            )
+        if work_col:
+            work_count = int(df[work_col].dropna().nunique())
+            metrics.append(
+                KeyMetricHighlight(
+                    id="metric-op-items",
+                    label=f"Unique ({work_col})",
+                    value_formatted=_fmt_number(work_count),
+                    source_column=work_col,
+                    context=f"Across {overview.row_count:,} total rows",
+                )
+            )
+        if status_col and status_col in categorical_by_name and categorical_by_name[status_col].mode:
+            st = categorical_by_name[status_col]
+            metrics.append(
+                KeyMetricHighlight(
+                    id="metric-op-status",
+                    label=f"Most Common ({status_col})",
+                    value_formatted=str(st.mode),
+                    source_column=status_col,
+                    context=f"{st.mode_percentage}% of entries",
+                )
+            )
+
     # Always fill remaining slots up to 4 with verified general structural metrics if needed.
     if len(metrics) < 3:
         metrics.append(
@@ -458,6 +535,42 @@ def generate_executive_summary(
                     ),
                 )
             )
+
+    if domain_info.domain == "operational" and domain_info.matched_columns.get("timing"):
+        timing_col = domain_info.matched_columns["timing"]
+        group_col = domain_info.matched_columns.get("status") or domain_info.matched_columns.get("owner")
+        if group_col:
+            op_gb = next(
+                (
+                    gb
+                    for gb in relationships.groupby_summaries
+                    if gb.group_column == group_col and gb.metric_column == timing_col and len(gb.groups) >= 2
+                ),
+                None,
+            )
+            if op_gb:
+                slowest_group = max(op_gb.groups, key=lambda g: g.mean or float("-inf"))
+                findings.append(
+                    PlainFinding(
+                        id="finding-operational-bottleneck",
+                        category="metric",
+                        confidence_type="confirmed_fact",
+                        headline=f"'{slowest_group.group_value}' averages highest {timing_col}",
+                        plain_explanation=(
+                            f"Grouped by {group_col}, '{slowest_group.group_value}' averages "
+                            f"{_fmt_number(slowest_group.mean)} for {timing_col} across {slowest_group.count:,} record(s). "
+                            "This is an observed pattern and does not by itself identify root cause."
+                        ),
+                        supporting_values=[
+                            f"Average: {_fmt_number(slowest_group.mean)}",
+                            f"Records: {slowest_group.count:,}",
+                        ],
+                        technical_explanation=(
+                            f"GroupBy '{group_col}' aggregating '{timing_col}': "
+                            f"median={_fmt_number(slowest_group.median)}, min={_fmt_number(slowest_group.min)}, max={_fmt_number(slowest_group.max)}."
+                        ),
+                    )
+                )
 
     # 2. Correlation finding in plain English (never claiming causation!)
     meaningful_pair = next(

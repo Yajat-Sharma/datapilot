@@ -32,6 +32,9 @@ export function Navbar({
   const qualityHref = activeDatasetId
     ? `/quality?datasetId=${encodeURIComponent(activeDatasetId)}`
     : "/quality";
+  const checksHref = activeDatasetId
+    ? `/checks?datasetId=${encodeURIComponent(activeDatasetId)}`
+    : "/checks";
   const edaHref = activeDatasetId
     ? `/eda?datasetId=${encodeURIComponent(activeDatasetId)}`
     : "/eda";
@@ -49,6 +52,12 @@ export function Navbar({
       href: qualityHref,
       label: "Clean Data",
       match: (p: string) => p.startsWith("/quality"),
+    },
+    {
+      id: "checks",
+      href: checksHref,
+      label: "Quality Checks",
+      match: (p: string) => p.startsWith("/checks"),
     },
     {
       id: "eda",

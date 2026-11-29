@@ -3,6 +3,7 @@ import type {
   CleaningOperation,
   CleaningRecommendation,
   TargetDtype,
+  TextCaseStyle,
 } from "@/types/quality";
 
 interface RecommendationsPanelProps {
@@ -27,6 +28,10 @@ function recommendationToOperation(rec: CleaningRecommendation): CleaningOperati
     target_dtype:
       typeof rec.suggested_params.target_dtype === "string"
         ? (rec.suggested_params.target_dtype as TargetDtype)
+        : null,
+    case_style:
+      typeof rec.suggested_params.case_style === "string"
+        ? (rec.suggested_params.case_style as TextCaseStyle)
         : null,
   };
 }

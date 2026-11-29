@@ -315,6 +315,7 @@ function EdaWorkspace() {
                 <div className="mt-6 space-y-6">
                   <InteractiveChartsSection
                     numericAnalysis={edaReport.numeric_analysis}
+                    categoricalAnalysis={edaReport.categorical_analysis}
                     groupbySummaries={edaReport.relationships.groupby_summaries}
                   />
 

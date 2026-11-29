@@ -6,10 +6,17 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 
 from app.core.config import Settings, get_settings
-from app.schemas.cleaning import CleaningRequest, CleaningResponse, DatasetStateResponse
+from app.schemas.cleaning import (
+    CleaningOperation,
+    CleaningRecipeResponse,
+    CleaningRequest,
+    CleaningResponse,
+    DatasetStateResponse,
+)
 from app.schemas.profiling import DatasetProfileReport
 from app.services.cleaner import compute_snapshot_diff, run_cleaning_pipeline
 from app.services.dataset_store import DatasetStore, get_dataset_store
+from app.services.recipe_generator import generate_pandas_recipe_script
 from app.services.serializers import dataframe_to_preview_rows
 
 router = APIRouter(prefix="/api/datasets", tags=["datasets"])
@@ -113,6 +120,7 @@ async def apply_cleaning(
         cleaned_df=cleaned_df,
         label=label,
         diff_summary=diff_summary,
+        operations_applied=payload.operations,
     )
     after = updated_session.current_snapshot
 
@@ -225,4 +233,31 @@ async def export_dataset_csv(
             "Content-Disposition": f'attachment; filename="{download_name}"',
             "Cache-Control": "no-store",
         },
+    )
+
+
+@router.get("/{dataset_id}/recipe", response_model=CleaningRecipeResponse)
+async def get_cleaning_recipe(
+    dataset_id: str,
+    store: DatasetStore = Depends(get_dataset_store),
+) -> CleaningRecipeResponse:
+    """Return the reproducible JSON cleaning pipeline and standalone Pandas Python script."""
+    session = store.get_session(dataset_id)
+    operations: list[CleaningOperation] = []
+    for snap in session.snapshots[1:]:
+        operations.extend(snap.operations_applied)
+
+    python_script = generate_pandas_recipe_script(session.filename, operations)
+    summary = (
+        f"{len(operations)} reproducible step(s) across v0 → v{session.current_snapshot.version}."
+        if operations
+        else "No cleaning operations applied yet."
+    )
+    return CleaningRecipeResponse(
+        dataset_id=session.dataset_id,
+        filename=session.filename,
+        current_version=session.current_snapshot.version,
+        operations=operations,
+        python_script=python_script,
+        summary=summary,
     )

@@ -7,9 +7,11 @@ import { AlertCircle, ArrowLeft, Download, FileSpreadsheet } from "lucide-react"
 import { Navbar, type ApiHealthState } from "@/components/Navbar";
 import { BeforeAfterComparison } from "@/components/quality/BeforeAfterComparison";
 import { CleaningWorkbench } from "@/components/quality/CleaningWorkbench";
+import { FlaggedRowsPanel } from "@/components/quality/FlaggedRowsPanel";
 import { QualityOverviewMetrics } from "@/components/quality/QualityOverviewMetrics";
 import { QualityScoreCard } from "@/components/quality/QualityScoreCard";
 import { RecommendationsPanel } from "@/components/quality/RecommendationsPanel";
+import { ReproducibleRecipesCard } from "@/components/quality/ReproducibleRecipesCard";
 import {
   ApiError,
   applyCleaning,
@@ -130,6 +132,10 @@ function QualityWorkspace() {
     );
   };
 
+  const handleQueueBatch = (operations: CleaningOperation[]) => {
+    setQueuedOperations((prev) => [...prev, ...operations]);
+  };
+
   const handleApply = async () => {
     if (!datasetState || queuedOperations.length === 0) return;
     setIsBusy(true);
@@ -235,6 +241,12 @@ function QualityWorkspace() {
                 <span>Download Cleaned CSV</span>
               </a>
               <Link
+                href={`/checks?datasetId=${encodeURIComponent(datasetState.dataset_id)}`}
+                className="inline-flex items-center rounded-full border border-black/10 bg-white px-4 py-2 text-xs font-medium text-[#1d1d1f] transition hover:bg-[#f5f5f7]"
+              >
+                Quality Checks
+              </Link>
+              <Link
                 href={`/eda?datasetId=${encodeURIComponent(datasetState.dataset_id)}&version=${datasetState.current_version}`}
                 className="inline-flex items-center rounded-full border border-black/10 bg-white px-4 py-2 text-xs font-medium text-[#1d1d1f] transition hover:bg-[#f5f5f7]"
               >
@@ -305,6 +317,8 @@ function QualityWorkspace() {
               onQueueOperation={handleQueueOperation}
             />
 
+            <FlaggedRowsPanel flaggedRows={datasetState.profile.flagged_rows ?? []} />
+
             <CleaningWorkbench
               columns={datasetState.profile.columns}
               queuedOperations={queuedOperations}
@@ -319,6 +333,14 @@ function QualityWorkspace() {
               onApply={handleApply}
               onUndo={handleUndo}
               onReset={handleReset}
+            />
+
+            <ReproducibleRecipesCard
+              datasetId={datasetState.dataset_id}
+              filename={datasetState.filename}
+              columns={datasetState.columns}
+              currentVersion={datasetState.current_version}
+              onQueueBatch={handleQueueBatch}
             />
 
             {comparison && <BeforeAfterComparison comparison={comparison} />}

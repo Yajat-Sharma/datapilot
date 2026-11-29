@@ -1,19 +1,75 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowRight,
   FileSpreadsheet,
   FileText,
+  FolderOpen,
   HardDrive,
   Lock,
   RefreshCw,
   ShieldCheck,
   Trash2,
   UploadCloud,
+  X,
 } from "lucide-react";
 import { formatBytes, splitFilename } from "@/lib/api";
+
+async function readCsvSliceText(file: File): Promise<string> {
+  const chunk = file.slice(0, 32768);
+  if (typeof chunk.text === "function") {
+    return chunk.text();
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ""));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(chunk);
+  });
+}
+
+function parseCsvPreviewRows(text: string, maxRows = 7): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"' && text[i + 1] === '"') {
+        cell += '"';
+        i += 1;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cell += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ",") {
+      row.push(cell);
+      cell = "";
+    } else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && text[i + 1] === "\n") i += 1;
+      row.push(cell);
+      if (row.some((v) => v.length > 0)) rows.push(row);
+      if (rows.length >= maxRows) return rows;
+      row = [];
+      cell = "";
+    } else {
+      cell += ch;
+    }
+  }
+
+  if (cell.length > 0 || row.length > 0) {
+    row.push(cell);
+    if (row.some((v) => v.length > 0)) rows.push(row);
+  }
+  return rows;
+}
 
 interface FileIntakeStageProps {
   maxUploadMb: number;
@@ -36,6 +92,31 @@ export function FileIntakeStage({
   const hintId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [previewRows, setPreviewRows] = useState<string[][] | null>(null);
+
+  useEffect(() => {
+    setPreviewRows(null);
+  }, [selectedFile]);
+
+  const handleOpenPreview = async () => {
+    if (!selectedFile) return;
+    if (previewRows) {
+      setPreviewRows(null);
+      return;
+    }
+    if (selectedFile.name.toLowerCase().endsWith(".pdf")) {
+      const url = URL.createObjectURL(selectedFile);
+      window.open(url, "_blank", "noopener,noreferrer");
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      return;
+    }
+    try {
+      const text = await readCsvSliceText(selectedFile);
+      setPreviewRows(parseCsvPreviewRows(text, 7));
+    } catch {
+      setPreviewRows([]);
+    }
+  };
 
   const stagePickedFile = (file: File | undefined | null) => {
     if (!file) return;
@@ -140,8 +221,8 @@ export function FileIntakeStage({
             onDrop={handleDrop}
             className="rounded-2xl border border-black/10 bg-[#fbfbfd] p-5 sm:p-6"
           >
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex min-w-0 flex-1 items-center gap-3.5">
+            <div className="space-y-4">
+              <div className="flex min-w-0 items-center gap-3.5">
                 <div
                   aria-hidden="true"
                   className="flex size-11 shrink-0 items-center justify-center rounded-2xl border border-black/8 bg-white text-[#0071e3] shadow-2xs"
@@ -161,30 +242,95 @@ export function FileIntakeStage({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => inputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-3.5 py-1.5 text-xs font-medium text-[#1d1d1f] transition hover:bg-[#f5f5f7]"
+                  aria-label={isPdf ? "Open PDF file" : "Open CSV preview"}
+                  aria-expanded={!isPdf ? Boolean(previewRows) : undefined}
+                  onClick={handleOpenPreview}
+                  className="group inline-flex h-8 shrink-0 items-center rounded-full border border-black/10 bg-white px-2.5 text-xs font-medium text-[#1d1d1f] shadow-2xs transition-all duration-200 ease-out hover:border-[#0071e3]/40 hover:bg-[#f5f5f7] hover:px-3.5 hover:text-[#0071e3] focus-visible:px-3.5"
                 >
-                  <RefreshCw className="size-3.5" aria-hidden="true" />
-                  <span>Replace</span>
+                  <FolderOpen className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span className="grid grid-cols-[0fr] opacity-0 transition-[grid-template-columns,opacity,margin] duration-200 ease-out group-hover:ml-1.5 group-hover:grid-cols-[1fr] group-hover:opacity-100 group-focus-visible:ml-1.5 group-focus-visible:grid-cols-[1fr] group-focus-visible:opacity-100">
+                    <span className="overflow-hidden whitespace-nowrap">
+                      {previewRows ? "Close" : isPdf ? "Open PDF" : "Open"}
+                    </span>
+                  </span>
                 </button>
                 <button
                   type="button"
+                  aria-label="Replace selected file"
+                  onClick={() => inputRef.current?.click()}
+                  className="group inline-flex h-8 items-center rounded-full border border-black/10 bg-white px-2.5 text-xs font-medium text-[#1d1d1f] shadow-2xs transition-all duration-200 ease-out hover:border-black/20 hover:bg-[#f5f5f7] hover:px-3.5 focus-visible:px-3.5"
+                >
+                  <RefreshCw className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span className="grid grid-cols-[0fr] opacity-0 transition-[grid-template-columns,opacity,margin] duration-200 ease-out group-hover:ml-1.5 group-hover:grid-cols-[1fr] group-hover:opacity-100 group-focus-visible:ml-1.5 group-focus-visible:grid-cols-[1fr] group-focus-visible:opacity-100">
+                    <span className="overflow-hidden whitespace-nowrap">Replace</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Remove selected file"
                   onClick={() => {
                     onSelectFile(null);
                     onClearError();
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-3.5 py-1.5 text-xs font-medium text-[#6e6e73] transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                  className="group inline-flex h-8 items-center rounded-full border border-black/10 bg-white px-2.5 text-xs font-medium text-[#6e6e73] shadow-2xs transition-all duration-200 ease-out hover:border-rose-200 hover:bg-rose-50 hover:px-3.5 hover:text-rose-700 focus-visible:px-3.5"
                 >
-                  <Trash2 className="size-3.5" aria-hidden="true" />
-                  <span>Remove</span>
+                  <Trash2 className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span className="grid grid-cols-[0fr] opacity-0 transition-[grid-template-columns,opacity,margin] duration-200 ease-out group-hover:ml-1.5 group-hover:grid-cols-[1fr] group-hover:opacity-100 group-focus-visible:ml-1.5 group-focus-visible:grid-cols-[1fr] group-focus-visible:opacity-100">
+                    <span className="overflow-hidden whitespace-nowrap">Remove</span>
+                  </span>
                 </button>
               </div>
+
+              {previewRows && (
+                <div className="rounded-xl border border-black/8 bg-white p-3">
+                  <div className="mb-2 flex items-center justify-between gap-2 text-[11px] font-medium text-[#6e6e73]">
+                    <span>Quick CSV Preview (first rows)</span>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewRows(null)}
+                      aria-label="Close CSV preview"
+                      className="rounded-full p-1 text-[#6e6e73] hover:bg-[#f5f5f7] hover:text-[#1d1d1f]"
+                    >
+                      <X className="size-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                  {previewRows.length === 0 ? (
+                    <p className="py-2 text-xs text-[#6e6e73]">No previewable rows detected.</p>
+                  ) : (
+                    <div
+                      tabIndex={0}
+                      role="region"
+                      aria-label="Staged CSV quick preview"
+                      className="table-wrapper max-h-52 overflow-auto rounded-lg border border-black/6"
+                    >
+                      <table className="csv-preview-table w-full text-left text-[11px]">
+                        <thead>
+                          <tr>
+                            {previewRows[0].map((header, idx) => (
+                              <th key={idx}>{header || `Column ${idx + 1}`}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {previewRows.slice(1).map((row, rIdx) => (
+                            <tr key={rIdx}>
+                              {previewRows[0].map((_, cIdx) => (
+                                <td key={cIdx}>{row[cIdx] ?? ""}</td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
-            <div className="mt-6 flex justify-end">
+            <div className="mt-5 flex justify-end">
               <button
                 type="button"
                 onClick={onAnalyze}

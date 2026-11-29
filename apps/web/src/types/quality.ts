@@ -24,6 +24,14 @@ export interface NumericStats {
   outlier_percentage: number;
 }
 
+export interface FlaggedAnomalyRow {
+  row_number: number;
+  column: string;
+  value: string;
+  reason: string;
+  row_preview: Record<string, CellValue>;
+}
+
 export interface ColumnProfile {
   name: string;
   inferred_type: InferredColumnType;
@@ -34,6 +42,8 @@ export interface ColumnProfile {
   missing_percentage: number;
   unique_count: number;
   whitespace_issue_count: number;
+  case_collision_count?: number;
+  case_collision_examples?: string[];
   quality_status: "good" | "warning" | "needs_attention";
   issues: string[];
   numeric_stats: NumericStats | null;
@@ -54,7 +64,8 @@ export type CleaningOperationType =
   | "fill_missing_categorical"
   | "remove_columns"
   | "convert_dtype"
-  | "trim_whitespace";
+  | "trim_whitespace"
+  | "standardize_text_case";
 
 export interface CleaningRecommendation {
   id: string;
@@ -83,9 +94,11 @@ export interface DatasetProfileReport {
   score_breakdown: QualityScoreBreakdown;
   columns: ColumnProfile[];
   recommendations: CleaningRecommendation[];
+  flagged_rows?: FlaggedAnomalyRow[];
 }
 
 export type TargetDtype = "integer" | "float" | "string" | "boolean" | "datetime";
+export type TextCaseStyle = "title" | "lower" | "upper";
 
 export interface CleaningOperation {
   operation_type: CleaningOperationType;
@@ -93,6 +106,7 @@ export interface CleaningOperation {
   strategy?: "mean" | "median" | "mode" | "custom" | null;
   custom_value?: string | null;
   target_dtype?: TargetDtype | null;
+  case_style?: TextCaseStyle | null;
 }
 
 export interface OperationChangeSummary {
@@ -101,6 +115,17 @@ export interface OperationChangeSummary {
   cells_changed: number;
   rows_removed: number;
   columns_removed: number;
+}
+
+export interface ColumnDriftMetric {
+  column: string;
+  mean_before: number | null;
+  mean_after: number | null;
+  mean_shift_pct: number | null;
+  median_before: number | null;
+  median_after: number | null;
+  std_shift_pct: number | null;
+  distortion_level: "minimal" | "moderate" | "high";
 }
 
 export interface CleaningDiffSummary {
@@ -120,6 +145,7 @@ export interface CleaningDiffSummary {
   quality_score_after: number;
   quality_score_delta: number;
   operations_applied: OperationChangeSummary[];
+  column_drift?: ColumnDriftMetric[];
 }
 
 export interface SnapshotMeta {
@@ -158,4 +184,22 @@ export interface CleaningResponse {
   after_preview_rows: Record<string, CellValue>[];
   after_profile: DatasetProfileReport;
   history: SnapshotMeta[];
+}
+
+export interface CleaningRecipeResponse {
+  dataset_id: string;
+  filename: string;
+  current_version: number;
+  operations: CleaningOperation[];
+  python_script: string;
+  summary: string;
+}
+
+export interface SavedCleaningRecipe {
+  id: string;
+  name: string;
+  source_filename: string;
+  columns_signature: string[];
+  operations: CleaningOperation[];
+  created_at: string;
 }

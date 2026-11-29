@@ -30,6 +30,16 @@ class NumericStats(BaseModel):
     outlier_percentage: float = Field(default=0.0, ge=0.0, le=100.0)
 
 
+class FlaggedAnomalyRow(BaseModel):
+    """Specific row flagged during profiling for IQR outliers or domain checks."""
+
+    row_number: int = Field(ge=1)
+    column: str
+    value: str
+    reason: str
+    row_preview: dict[str, Any] = Field(default_factory=dict)
+
+
 class ColumnProfile(BaseModel):
     """Detailed column-level quality metrics and distribution profile."""
 
@@ -42,6 +52,8 @@ class ColumnProfile(BaseModel):
     missing_percentage: float = Field(ge=0.0, le=100.0)
     unique_count: int = Field(ge=0)
     whitespace_issue_count: int = Field(default=0, ge=0)
+    case_collision_count: int = Field(default=0, ge=0)
+    case_collision_examples: list[str] = Field(default_factory=list)
     quality_status: Literal["good", "warning", "needs_attention"]
     issues: list[str] = Field(default_factory=list)
     numeric_stats: NumericStats | None = None
@@ -67,6 +79,7 @@ class CleaningRecommendation(BaseModel):
         "fill_missing_numeric",
         "fill_missing_categorical",
         "trim_whitespace",
+        "standardize_text_case",
         "convert_dtype",
         "remove_columns",
     ]
@@ -96,3 +109,4 @@ class DatasetProfileReport(BaseModel):
     score_breakdown: QualityScoreBreakdown
     columns: list[ColumnProfile]
     recommendations: list[CleaningRecommendation]
+    flagged_rows: list[FlaggedAnomalyRow] = Field(default_factory=list)

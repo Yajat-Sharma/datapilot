@@ -12,9 +12,11 @@ from app.schemas.profiling import (
     CleaningRecommendation,
     ColumnProfile,
     DatasetProfileReport,
+    FlaggedAnomalyRow,
     NumericStats,
     QualityScoreBreakdown,
 )
+from app.services.serializers import to_json_safe_cell
 
 QUALITY_FORMULA_SUMMARY = (
     "Quality Score (0-100) = Completeness (40 pts: 40 * (1 - missing_cells / total_cells)) "
@@ -128,6 +130,26 @@ def _count_whitespace_issues(series: pd.Series) -> tuple[int, int]:
     return dirty_count, len(str_values)
 
 
+def _detect_case_collisions(series: pd.Series) -> tuple[int, list[str]]:
+    """Detect text categories that differ only by letter casing (e.g. 'Pro Plan' vs 'pro plan')."""
+    non_null = series.dropna()
+    if non_null.empty:
+        return 0, []
+
+    buckets: dict[str, set[str]] = {}
+    for val in non_null:
+        if not isinstance(val, str):
+            continue
+        cleaned = val.strip()
+        if not cleaned:
+            continue
+        buckets.setdefault(cleaned.lower(), set()).add(cleaned)
+
+    collision_groups = [sorted(variants) for variants in buckets.values() if len(variants) > 1]
+    examples = [" vs ".join(f"'{v}'" for v in grp[:3]) for grp in collision_groups[:3]]
+    return len(collision_groups), examples
+
+
 def _detect_convertible_target(series: pd.Series, inferred_type: InferredType) -> str | None:
     """Detect if a text/categorical column is cleanly parseable as numeric or integer."""
     if inferred_type not in ("categorical", "text"):
@@ -199,6 +221,21 @@ def profile_dataframe(
     total_outlier_cells = 0
     total_text_non_null = 0
     total_whitespace_issues = 0
+    flagged_rows: list[FlaggedAnomalyRow] = []
+
+    if duplicate_row_count > 0:
+        dup_mask = df.duplicated(keep="first")
+        for idx in df.index[dup_mask][:3]:
+            row_dict = {str(c): to_json_safe_cell(df.loc[idx, c]) for c in df.columns[:5]}
+            flagged_rows.append(
+                FlaggedAnomalyRow(
+                    row_number=int(idx) + 1 if isinstance(idx, (int, np.integer)) else 1,
+                    column="(Entire Row)",
+                    value="Exact duplicate",
+                    reason="Identical to an earlier row",
+                    row_preview=row_dict,
+                )
+            )
 
     for col_name in df.columns:
         col_str = str(col_name)
@@ -212,6 +249,11 @@ def profile_dataframe(
         whitespace_dirty, text_count = _count_whitespace_issues(series)
         total_whitespace_issues += whitespace_dirty
         total_text_non_null += text_count
+        case_collisions, collision_examples = (
+            _detect_case_collisions(series)
+            if inferred_type in ("categorical", "text")
+            else (0, [])
+        )
 
         numeric_stats: NumericStats | None = None
         top_categories: list[CategoryFrequency] = []
@@ -227,6 +269,31 @@ def profile_dataframe(
                     f"{numeric_stats.outlier_count} IQR outlier(s) outside "
                     f"[{numeric_stats.outlier_lower_bound}, {numeric_stats.outlier_upper_bound}]"
                 )
+                if (
+                    numeric_stats.outlier_lower_bound is not None
+                    and numeric_stats.outlier_upper_bound is not None
+                ):
+                    num_vals = pd.to_numeric(series, errors="coerce")
+                    out_mask = (num_vals < numeric_stats.outlier_lower_bound) | (
+                        num_vals > numeric_stats.outlier_upper_bound
+                    )
+                    for idx in df.index[out_mask][:4]:
+                        if len(flagged_rows) >= 10:
+                            break
+                        val = num_vals.loc[idx]
+                        row_dict = {str(c): to_json_safe_cell(df.loc[idx, c]) for c in df.columns[:5]}
+                        flagged_rows.append(
+                            FlaggedAnomalyRow(
+                                row_number=int(idx) + 1 if isinstance(idx, (int, np.integer)) else 1,
+                                column=col_str,
+                                value=str(to_json_safe_cell(val)),
+                                reason=(
+                                    f"Outside IQR range [{numeric_stats.outlier_lower_bound}, "
+                                    f"{numeric_stats.outlier_upper_bound}]"
+                                ),
+                                row_preview=row_dict,
+                            )
+                        )
         else:
             top_categories = _compute_top_categories(series)
 
@@ -235,6 +302,11 @@ def profile_dataframe(
 
         if whitespace_dirty > 0:
             issues.append(f"{whitespace_dirty} value(s) with leading/trailing whitespace")
+
+        if case_collisions > 0:
+            issues.append(
+                f"{case_collisions} inconsistent casing group(s) ({'; '.join(collision_examples)})"
+            )
 
         convertible_target = _detect_convertible_target(series, inferred_type)
         if convertible_target is not None:
@@ -259,6 +331,8 @@ def profile_dataframe(
                 missing_percentage=col_missing_pct,
                 unique_count=unique_count,
                 whitespace_issue_count=whitespace_dirty,
+                case_collision_count=case_collisions,
+                case_collision_examples=collision_examples,
                 quality_status=quality_status,
                 issues=issues,
                 numeric_stats=numeric_stats,
@@ -326,6 +400,23 @@ def profile_dataframe(
                     priority="medium",
                     column=col_str,
                     suggested_params={"columns": [col_str]},
+                )
+            )
+
+        if case_collisions > 0:
+            recommendations.append(
+                CleaningRecommendation(
+                    id=f"rec-case-{col_str}",
+                    operation_type="standardize_text_case",
+                    title=f"Standardize letter casing in '{col_str}'",
+                    description=(
+                        f"Found {case_collisions} group(s) differing only by capitalization "
+                        f"({'; '.join(collision_examples)}), which splits identical categories."
+                    ),
+                    impact_summary=f"Merges {case_collisions} inconsistent category group(s)",
+                    priority="medium",
+                    column=col_str,
+                    suggested_params={"columns": [col_str], "case_style": "title"},
                 )
             )
 
@@ -401,4 +492,5 @@ def profile_dataframe(
         ),
         columns=column_profiles,
         recommendations=recommendations,
+        flagged_rows=flagged_rows[:10],
     )

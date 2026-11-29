@@ -3,7 +3,7 @@
 from typing import Literal
 from pydantic import BaseModel, Field
 
-DatasetDomainType = Literal["sales", "customer", "financial", "generic"]
+DatasetDomainType = Literal["sales", "customer", "financial", "operational", "generic"]
 
 
 class DomainDetectionResult(BaseModel):

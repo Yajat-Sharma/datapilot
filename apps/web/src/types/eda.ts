@@ -147,7 +147,7 @@ export interface EdaOverview {
   warnings: string[];
 }
 
-export type DatasetDomainType = "sales" | "customer" | "financial" | "generic";
+export type DatasetDomainType = "sales" | "customer" | "financial" | "operational" | "generic";
 
 export interface DomainDetectionResult {
   domain: DatasetDomainType;

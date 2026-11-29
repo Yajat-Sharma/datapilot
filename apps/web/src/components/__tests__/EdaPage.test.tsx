@@ -260,12 +260,17 @@ describe("Explore Insights Page — Phase 4 Three-Level Experience", () => {
     expect(screen.getByText(/Technical explanation/i)).toBeInTheDocument();
 
     // Level 2 & Level 3 hidden by default
-    expect(screen.queryByRole("heading", { name: /^Interactive Visualizations$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /^Smart Visualizations$/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: /^Statistical Summary$/i })).not.toBeInTheDocument();
 
     // Expand Level 2 (EXPLORE)
     fireEvent.click(screen.getByRole("button", { name: /Explore Visuals & Groups/i }));
-    expect(screen.getByRole("heading", { name: /^Interactive Visualizations$/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^Smart Visualizations$/i })).toBeInTheDocument();
+    expect(screen.getByText(/Category Share \(Frequency Bar Chart\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/'Pro' is the most common value at 60%/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Observed difference only — does not prove causation/i)
+    ).toBeInTheDocument();
 
     // Expand Level 3 (ADVANCED)
     fireEvent.click(screen.getByRole("button", { name: /Show Advanced Statistics/i }));
@@ -319,5 +324,72 @@ describe("Explore Insights Page — Phase 4 Three-Level Experience", () => {
       expect(screen.getByText(/version v0\) contains 11 records/i)).toBeInTheDocument();
     });
     expect(fetchSpy.mock.calls.some((call) => String(call[0]).includes("version=0"))).toBe(true);
+  });
+
+  it("skips identifier-like and constant columns in Smart Visualizations and supports operational datasets", async () => {
+    const operationalReport = {
+      ...MOCK_EDA_V1,
+      executive_summary: {
+        ...MOCK_EDA_V1.executive_summary,
+        domain_context: {
+          domain: "operational" as const,
+          domain_label: "Operational Dataset",
+          confidence: "high" as const,
+          matched_columns: { work_item: "ticket_id", timing: "resolution_hours", status: "status" },
+          rationale: "Identified operational workflow columns.",
+        },
+        headline_metrics: [
+          {
+            id: "metric-op-timing",
+            label: "Average (resolution_hours)",
+            value_formatted: "7",
+            source_column: "resolution_hours",
+            context: "Median 7 (max 12)",
+          },
+        ],
+      },
+      numeric_analysis: [
+        ...MOCK_EDA_V1.numeric_analysis,
+        {
+          ...MOCK_EDA_V1.numeric_analysis[0],
+          column: "constant_flag",
+          is_constant: true,
+          unique_count: 1,
+          distribution: { shape: "constant" as const, direction: "none" as const, bins: [] },
+        },
+      ],
+      categorical_analysis: [
+        ...MOCK_EDA_V1.categorical_analysis,
+        {
+          column: "ticket_id",
+          inferred_type: "text",
+          count: 10,
+          missing_count: 0,
+          missing_percentage: 0,
+          unique_count: 10,
+          cardinality_ratio: 1.0,
+          cardinality_level: "identifier_like" as const,
+          mode: "T-1",
+          mode_count: 1,
+          mode_percentage: 10.0,
+          frequencies: [{ value: "T-1", count: 1, percentage: 10.0 }],
+        },
+      ],
+    };
+
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ status: "ok", service: "DataPilot API", version: "0.1.0", max_upload_mb: 10 }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify(operationalReport), { status: 200 }));
+
+    render(<EdaPage />);
+
+    expect(await screen.findByText("Operational Dataset")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Explore Visuals & Groups/i }));
+    expect(screen.getByText(/Skipped 2 ID\/constant column\(s\): constant_flag, ticket_id/i)).toBeInTheDocument();
   });
 });

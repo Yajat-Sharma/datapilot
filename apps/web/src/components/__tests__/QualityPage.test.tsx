@@ -250,16 +250,34 @@ describe("Data Quality Page (Phase 2)", () => {
       history: MOCK_STATE.history,
     };
 
-    vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        new Response(
+    const recipeResponse = {
+      dataset_id: "ds-test-123",
+      filename: "sales.csv",
+      current_version: 1,
+      operations: [{ operation_type: "remove_duplicates", columns: [] }],
+      python_script: "import pandas as pd\ndf = pd.read_csv('sales.csv')\ndf = df.drop_duplicates()\n",
+      summary: "1 cleaning step across 1 applied snapshot.",
+    };
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof Request ? input.url : String(input);
+      if (url.includes("/health")) {
+        return new Response(
           JSON.stringify({ status: "ok", service: "DataPilot API", version: "0.1.0", max_upload_mb: 10 }),
           { status: 200 }
-        )
-      )
-      .mockResolvedValueOnce(new Response(JSON.stringify(MOCK_STATE), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify(appliedResponse), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify(undoResponse), { status: 200 }));
+        );
+      }
+      if (url.includes("/clean/apply")) {
+        return new Response(JSON.stringify(appliedResponse), { status: 200 });
+      }
+      if (url.includes("/undo")) {
+        return new Response(JSON.stringify(undoResponse), { status: 200 });
+      }
+      if (url.includes("/recipe")) {
+        return new Response(JSON.stringify(recipeResponse), { status: 200 });
+      }
+      return new Response(JSON.stringify(MOCK_STATE), { status: 200 });
+    });
 
     render(<QualityPage />);
 
@@ -274,5 +292,138 @@ describe("Data Quality Page (Phase 2)", () => {
     fireEvent.click(undoBtn);
     expect(await screen.findByText(/Applied Snapshot \(v0\)/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Undo$/i })).toBeDisabled();
+  });
+
+  it("displays flagged rows, statistical distortion guard, and reproducible recipe export/replay", async () => {
+    window.localStorage.removeItem("datapilot_cleaning_recipes_v1");
+
+    const stateWithFlags = {
+      ...MOCK_STATE,
+      profile: {
+        ...MOCK_STATE.profile,
+        flagged_rows: [
+          {
+            row_number: 5,
+            column: "revenue",
+            value: "99999",
+            reason: "IQR statistical outlier",
+            row_preview: { region: "North", revenue: 99999 },
+          },
+        ],
+      },
+    };
+
+    const appliedWithDrift = {
+      dataset_id: "ds-test-123",
+      filename: "sales.csv",
+      is_preview: false,
+      current_version: 1,
+      can_undo: true,
+      diff: {
+        rows_before: 5,
+        rows_after: 5,
+        rows_removed: 0,
+        columns_before: 2,
+        columns_after: 2,
+        columns_removed: 0,
+        cells_changed: 1,
+        total_affected_cells: 1,
+        missing_cells_before: 1,
+        missing_cells_after: 0,
+        duplicate_rows_before: 0,
+        duplicate_rows_after: 0,
+        quality_score_before: 86.0,
+        quality_score_after: 95.0,
+        quality_score_delta: 9.0,
+        operations_applied: [
+          {
+            operation_type: "fill_missing_numeric",
+            description: "Filled 1 missing cell(s) in revenue using mean",
+            cells_changed: 1,
+            rows_removed: 0,
+            columns_removed: 0,
+          },
+        ],
+        column_drift: [
+          {
+            column: "revenue",
+            mean_before: 100.0,
+            mean_after: 122.0,
+            mean_shift_pct: 22.0,
+            median_before: 100.0,
+            median_after: 100.0,
+            std_shift_pct: -8.5,
+            distortion_level: "high",
+          },
+        ],
+      },
+      before_columns: ["region", "revenue"],
+      before_preview_rows: MOCK_STATE.preview_rows,
+      after_columns: ["region", "revenue"],
+      after_preview_rows: MOCK_STATE.preview_rows,
+      after_profile: { ...stateWithFlags.profile, version: 1, quality_score: 95.0 },
+      history: [
+        ...MOCK_STATE.history,
+        {
+          version: 1,
+          label: "Filled missing revenue",
+          created_at: "2026-11-28T10:02:00Z",
+          row_count: 5,
+          column_count: 2,
+          quality_score: 95.0,
+        },
+      ],
+    };
+
+    const recipePayload = {
+      dataset_id: "ds-test-123",
+      filename: "sales.csv",
+      current_version: 1,
+      operations: [
+        { operation_type: "fill_missing_numeric", columns: ["revenue"], strategy: "mean" },
+      ],
+      python_script: "import pandas as pd\ndf = pd.read_csv('sales.csv')\ndf['revenue'] = df['revenue'].fillna(df['revenue'].mean())\n",
+      summary: "1 cleaning step across 1 applied snapshot.",
+    };
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof Request ? input.url : String(input);
+      if (url.includes("/health")) {
+        return new Response(
+          JSON.stringify({ status: "ok", service: "DataPilot API", version: "0.1.0", max_upload_mb: 10 }),
+          { status: 200 }
+        );
+      }
+      if (url.includes("/clean/apply")) {
+        return new Response(JSON.stringify(appliedWithDrift), { status: 200 });
+      }
+      if (url.includes("/recipe")) {
+        return new Response(JSON.stringify(recipePayload), { status: 200 });
+      }
+      return new Response(JSON.stringify(stateWithFlags), { status: 200 });
+    });
+
+    render(<QualityPage />);
+
+    expect(await screen.findByText(/Exact Flagged Rows Inspector/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Inspect 1 Flagged Rows/i }));
+    expect(screen.getByText(/Row 5/i)).toBeInTheDocument();
+    expect(screen.getByText(/IQR statistical outlier/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Queue Fix/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Apply Cleaning/i }));
+
+    expect(await screen.findByText(/Statistical Distortion Guard/i)).toBeInTheDocument();
+    expect(screen.getByText(/high drift/i)).toBeInTheDocument();
+
+    expect(await screen.findByRole("button", { name: /Export Python \(\.py\)/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /View Script/i }));
+    expect(screen.getByText(/import pandas as pd/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Save Recipe for Future Files/i }));
+    expect(await screen.findByText(/Saved Recipes \(1\)/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Queue Recipe/i }));
+    expect(screen.getByText(/Queued Operations \(1\)/i)).toBeInTheDocument();
   });
 });

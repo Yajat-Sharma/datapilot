@@ -164,3 +164,39 @@ async def test_ai_fallback_on_missing_key_and_service_failure(monkeypatch) -> No
     assert res_failed.narrative_source == "deterministic"
     assert "ConnectError" in (res_failed.ai_fallback_reason or "")
     assert res_failed.headline_metrics == base_summary.headline_metrics
+
+
+def test_operational_dataset_detection_kpis_and_bottleneck_finding() -> None:
+    df = pd.DataFrame(
+        {
+            "ticket_id": ["T-1", "T-2", "T-3", "T-4", "T-5", "T-6"],
+            "status": ["Open", "Resolved", "Resolved", "Open", "Open", "Escalated"],
+            "team": ["Tier 1", "Tier 1", "Tier 2", "Tier 2", "Tier 2", "Tier 2"],
+            "resolution_hours": [4.0, 2.0, 6.0, 10.0, 12.0, 8.0],
+        }
+    )
+
+    summary = _run_eda(df, filename="support_ops.csv").executive_summary
+
+    assert summary.domain_context.domain == "operational"
+    timing_metric = next(m for m in summary.headline_metrics if m.id == "metric-op-timing")
+    items_metric = next(m for m in summary.headline_metrics if m.id == "metric-op-items")
+    status_metric = next(m for m in summary.headline_metrics if m.id == "metric-op-status")
+
+    assert timing_metric.value_formatted == "7"
+    assert items_metric.value_formatted == "6"
+    assert status_metric.value_formatted == "Open"
+    assert any(f.id == "finding-operational-bottleneck" for f in summary.key_findings)
+
+
+def test_weak_operational_single_column_does_not_overclassify() -> None:
+    df = pd.DataFrame(
+        {
+            "status": ["Active", "Paused", "Active", "Active"],
+            "score": [10.0, 20.0, 15.0, 25.0],
+        }
+    )
+
+    summary = _run_eda(df, filename="misc.csv").executive_summary
+    assert summary.domain_context.domain == "generic"
+    assert not any(m.id == "metric-op-timing" for m in summary.headline_metrics)

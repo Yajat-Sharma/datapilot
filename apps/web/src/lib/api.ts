@@ -1,6 +1,13 @@
+import type {
+  ContractExportBundle,
+  ContractRunRecord,
+  DataContract,
+  DataContractBase,
+} from "@/types/contracts";
 import type { EdaReportResponse, GroupByResult } from "@/types/eda";
 import type {
   CleaningOperation,
+  CleaningRecipeResponse,
   CleaningResponse,
   DatasetProfileReport,
   DatasetStateResponse,
@@ -92,6 +99,21 @@ export async function uploadPdfFile(file: File): Promise<PdfUploadResponse> {
 export function getExportCsvUrl(datasetId: string, version?: number | null): string {
   const query = typeof version === "number" ? `?version=${version}` : "";
   return `${API_BASE_URL}/api/datasets/${encodeURIComponent(datasetId)}/export${query}`;
+}
+
+export async function fetchCleaningRecipe(
+  datasetId: string,
+  signal?: AbortSignal
+): Promise<CleaningRecipeResponse> {
+  const response = await safeFetch(
+    `${API_BASE_URL}/api/datasets/${encodeURIComponent(datasetId)}/recipe`,
+    {
+      method: "GET",
+      signal,
+      headers: { Accept: "application/json" },
+    }
+  );
+  return parseApiResponse<CleaningRecipeResponse>(response, "Failed to load cleaning recipe");
 }
 
 export async function fetchDatasetState(
@@ -210,6 +232,120 @@ export async function fetchDatasetGroupBy(
     }
   );
   return parseApiResponse<GroupByResult>(response, "Failed to compute GroupBy aggregation");
+}
+
+export async function listContracts(signal?: AbortSignal): Promise<DataContract[]> {
+  const response = await safeFetch(`${API_BASE_URL}/api/contracts`, {
+    method: "GET",
+    signal,
+    headers: { Accept: "application/json" },
+  });
+  const parsed = await parseApiResponse<{ contracts: DataContract[] }>(
+    response,
+    "Failed to load saved contracts"
+  );
+  return parsed.contracts;
+}
+
+export async function createContract(payload: DataContractBase): Promise<DataContract> {
+  const response = await safeFetch(`${API_BASE_URL}/api/contracts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return parseApiResponse<DataContract>(response, "Failed to create data contract");
+}
+
+export async function generateContractFromDataset(
+  datasetId: string,
+  options?: { name?: string; description?: string; monitored_kpi_columns?: string[]; include_recipe?: boolean }
+): Promise<DataContract> {
+  const response = await safeFetch(
+    `${API_BASE_URL}/api/contracts/from-dataset/${encodeURIComponent(datasetId)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(options ?? {}),
+    }
+  );
+  return parseApiResponse<DataContract>(response, "Failed to generate contract from dataset");
+}
+
+export async function updateContract(
+  contractId: string,
+  payload: DataContractBase
+): Promise<DataContract> {
+  const response = await safeFetch(`${API_BASE_URL}/api/contracts/${encodeURIComponent(contractId)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return parseApiResponse<DataContract>(response, "Failed to update data contract");
+}
+
+export async function deleteContract(contractId: string): Promise<void> {
+  const response = await safeFetch(`${API_BASE_URL}/api/contracts/${encodeURIComponent(contractId)}`, {
+    method: "DELETE",
+    headers: { Accept: "application/json" },
+  });
+  await parseApiResponse<{ status: string }>(response, "Failed to delete data contract");
+}
+
+export async function exportContractBundle(contractId: string): Promise<ContractExportBundle> {
+  const response = await safeFetch(
+    `${API_BASE_URL}/api/contracts/${encodeURIComponent(contractId)}/export`,
+    {
+      method: "GET",
+      headers: { Accept: "application/json" },
+    }
+  );
+  return parseApiResponse<ContractExportBundle>(response, "Failed to export data contract");
+}
+
+export async function importContractBundle(
+  bundleOrContract: ContractExportBundle | DataContractBase
+): Promise<DataContract> {
+  const response = await safeFetch(`${API_BASE_URL}/api/contracts/import`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(bundleOrContract),
+  });
+  return parseApiResponse<DataContract>(response, "Invalid data contract JSON");
+}
+
+export async function validateDatasetWithContract(
+  contractId: string,
+  datasetId: string,
+  version?: number | null
+): Promise<ContractRunRecord> {
+  const response = await safeFetch(
+    `${API_BASE_URL}/api/contracts/${encodeURIComponent(contractId)}/validate/${encodeURIComponent(datasetId)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(typeof version === "number" ? { version } : {}),
+    }
+  );
+  return parseApiResponse<ContractRunRecord>(response, "Failed to run data quality checks");
+}
+
+export async function listContractRuns(
+  contractId: string,
+  signal?: AbortSignal
+): Promise<ContractRunRecord[]> {
+  const response = await safeFetch(
+    `${API_BASE_URL}/api/contracts/${encodeURIComponent(contractId)}/runs`,
+    {
+      method: "GET",
+      signal,
+      headers: { Accept: "application/json" },
+    }
+  );
+  const parsed = await parseApiResponse<{ runs: ContractRunRecord[] }>(
+    response,
+    "Failed to fetch contract run history"
+  );
+  return parsed.runs;
 }
 
 export function formatBytes(bytes: number): string {

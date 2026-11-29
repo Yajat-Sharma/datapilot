@@ -8,6 +8,7 @@ import type {
   ColumnProfile,
   SnapshotMeta,
   TargetDtype,
+  TextCaseStyle,
 } from "@/types/quality";
 
 interface CleaningWorkbenchProps {
@@ -44,6 +45,8 @@ function describeOperation(op: CleaningOperation): string {
       return op.columns.length > 0
         ? `Trim whitespace in ${op.columns.join(", ")}`
         : "Trim whitespace in all text columns";
+    case "standardize_text_case":
+      return `Standardize text case (${op.case_style ?? "title"}) in ${op.columns.join(", ")}`;
   }
 }
 
@@ -69,6 +72,7 @@ export function CleaningWorkbench({
   const [customValue, setCustomValue] = useState<string>("Unknown");
   const [targetDtype, setTargetDtype] = useState<TargetDtype>("float");
   const [trimAllText, setTrimAllText] = useState<boolean>(true);
+  const [caseStyle, setCaseStyle] = useState<TextCaseStyle>("title");
 
   const effectiveCol =
     columns.some((c) => c.name === selectedColumn) ? selectedColumn : columns[0]?.name ?? "";
@@ -110,6 +114,12 @@ export function CleaningWorkbench({
       onAddOperation({
         operation_type: "trim_whitespace",
         columns: trimAllText ? [] : [effectiveCol],
+      });
+    } else if (opType === "standardize_text_case") {
+      onAddOperation({
+        operation_type: "standardize_text_case",
+        columns: [effectiveCol],
+        case_style: caseStyle,
       });
     }
   };
@@ -169,6 +179,7 @@ export function CleaningWorkbench({
             <option value="fill_missing_numeric">Fill missing numeric</option>
             <option value="fill_missing_categorical">Fill missing categorical</option>
             <option value="trim_whitespace">Trim text whitespace</option>
+            <option value="standardize_text_case">Standardize text case</option>
             <option value="convert_dtype">Convert column data type</option>
             <option value="remove_columns">Remove selected column</option>
           </select>
@@ -280,6 +291,24 @@ export function CleaningWorkbench({
               />
               <span>Apply to all text columns</span>
             </label>
+          </div>
+        )}
+
+        {opType === "standardize_text_case" && (
+          <div>
+            <label htmlFor="case-style-select" className="block text-xs font-medium text-[#6e6e73]">
+              Case Style
+            </label>
+            <select
+              id="case-style-select"
+              value={caseStyle}
+              onChange={(e) => setCaseStyle(e.target.value as TextCaseStyle)}
+              className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-sm text-[#1d1d1f]"
+            >
+              <option value="title">Title Case (e.g. North America)</option>
+              <option value="lower">lowercase</option>
+              <option value="upper">UPPERCASE</option>
+            </select>
           </div>
         )}
 

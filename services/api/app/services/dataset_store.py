@@ -10,7 +10,7 @@ from uuid import uuid4
 import pandas as pd
 
 from app.core.exceptions import CleaningValidationError, DatasetNotFoundError
-from app.schemas.cleaning import CleaningDiffSummary, SnapshotMeta
+from app.schemas.cleaning import CleaningDiffSummary, CleaningOperation, SnapshotMeta
 from app.schemas.profiling import DatasetProfileReport
 from app.services.profiler import profile_dataframe
 
@@ -25,6 +25,7 @@ class DatasetSnapshot:
     df: pd.DataFrame
     profile: DatasetProfileReport
     diff_from_previous: CleaningDiffSummary | None = None
+    operations_applied: list[CleaningOperation] = field(default_factory=list)
 
 
 @dataclass
@@ -131,6 +132,7 @@ class DatasetStore:
         cleaned_df: pd.DataFrame,
         label: str,
         diff_summary: CleaningDiffSummary,
+        operations_applied: list[CleaningOperation] | None = None,
     ) -> DatasetSession:
         with self._lock:
             session = self._sessions.get(dataset_id)
@@ -152,6 +154,7 @@ class DatasetStore:
                 df=safe_df,
                 profile=next_profile,
                 diff_from_previous=diff_summary,
+                operations_applied=list(operations_applied or []),
             )
             session.snapshots.append(snapshot)
             self._sessions.move_to_end(dataset_id)

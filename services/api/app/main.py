@@ -3,6 +3,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.routes.contracts import router as contracts_router
 from app.api.routes.datasets import router as datasets_router
 from app.api.routes.eda import router as eda_router
 from app.api.routes.health import router as health_router
@@ -25,7 +26,7 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
         allow_credentials=False,
-        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         allow_headers=["*"],
     )
 
@@ -34,6 +35,7 @@ def create_app() -> FastAPI:
     app.include_router(upload_router)
     app.include_router(datasets_router)
     app.include_router(eda_router)
+    app.include_router(contracts_router)
 
     return app
 

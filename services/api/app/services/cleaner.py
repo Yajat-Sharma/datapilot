@@ -1,5 +1,7 @@
 """Modular, reversible data cleaning engine with strict validation and exact diff reporting."""
 
+from typing import Literal
+
 import numpy as np
 import pandas as pd
 
@@ -7,6 +9,7 @@ from app.core.exceptions import CleaningValidationError
 from app.schemas.cleaning import (
     CleaningDiffSummary,
     CleaningOperation,
+    ColumnDriftMetric,
     OperationChangeSummary,
 )
 from app.schemas.profiling import DatasetProfileReport
@@ -186,6 +189,103 @@ def _apply_trim_whitespace(
     )
 
 
+def _apply_standardize_text_case(
+    df: pd.DataFrame, op: CleaningOperation
+) -> tuple[pd.DataFrame, OperationChangeSummary]:
+    target_cols = _ensure_columns_exist(df, op.columns)
+    for col in target_cols:
+        if pd.api.types.is_numeric_dtype(df[col]) or pd.api.types.is_bool_dtype(df[col]):
+            raise CleaningValidationError(
+                f"Column '{col}' is not a text column and cannot have letter casing standardized."
+            )
+
+    working = df.copy(deep=True)
+    cells_changed = 0
+
+    def _transform(val: object) -> object:
+        if not isinstance(val, str):
+            return val
+        if op.case_style == "lower":
+            return val.lower()
+        if op.case_style == "upper":
+            return val.upper()
+        return val.title()
+
+    for col in target_cols:
+        before_vals = working[col].tolist()
+        after_vals = [_transform(val) for val in before_vals]
+        cells_changed += sum(
+            1 for old, new in zip(before_vals, after_vals) if isinstance(old, str) and old != new
+        )
+        working[col] = pd.Series(after_vals, index=working.index, dtype=working[col].dtype)
+
+    return working, OperationChangeSummary(
+        operation_type="standardize_text_case",
+        description=(
+            f"Standardized casing ({op.case_style}) in {cells_changed} cell(s) "
+            f"across {', '.join(target_cols)}"
+        ),
+        cells_changed=cells_changed,
+        rows_removed=0,
+        columns_removed=0,
+    )
+
+
+def _compute_column_drift(
+    before_profile: DatasetProfileReport, after_profile: DatasetProfileReport
+) -> list[ColumnDriftMetric]:
+    """Compare numeric mean/median/std before vs after cleaning to warn on distribution distortion."""
+    before_map = {c.name: c for c in before_profile.columns if c.numeric_stats is not None}
+    after_map = {c.name: c for c in after_profile.columns if c.numeric_stats is not None}
+    drifts: list[ColumnDriftMetric] = []
+
+    for col_name, after_col in after_map.items():
+        before_col = before_map.get(col_name)
+        if not before_col or not before_col.numeric_stats or not after_col.numeric_stats:
+            continue
+        b_stats = before_col.numeric_stats
+        a_stats = after_col.numeric_stats
+
+        mean_shift_pct: float | None = None
+        if b_stats.mean is not None and a_stats.mean is not None and b_stats.mean != 0:
+            mean_shift_pct = round(((a_stats.mean - b_stats.mean) / abs(b_stats.mean)) * 100.0, 2)
+        elif b_stats.mean == 0 and a_stats.mean == 0:
+            mean_shift_pct = 0.0
+
+        std_shift_pct: float | None = None
+        if b_stats.std is not None and a_stats.std is not None and b_stats.std != 0:
+            std_shift_pct = round(((a_stats.std - b_stats.std) / abs(b_stats.std)) * 100.0, 2)
+        elif b_stats.std == 0 and a_stats.std == 0:
+            std_shift_pct = 0.0
+
+        max_abs_shift = max(abs(mean_shift_pct or 0.0), abs(std_shift_pct or 0.0))
+        if max_abs_shift == 0.0 and b_stats.median == a_stats.median:
+            continue
+
+        distortion: Literal["minimal", "moderate", "high"]
+        if max_abs_shift >= 15.0:
+            distortion = "high"
+        elif max_abs_shift >= 5.0:
+            distortion = "moderate"
+        else:
+            distortion = "minimal"
+
+        drifts.append(
+            ColumnDriftMetric(
+                column=col_name,
+                mean_before=b_stats.mean,
+                mean_after=a_stats.mean,
+                mean_shift_pct=mean_shift_pct,
+                median_before=b_stats.median,
+                median_after=a_stats.median,
+                std_shift_pct=std_shift_pct,
+                distortion_level=distortion,
+            )
+        )
+
+    return drifts
+
+
 def _convert_boolean_series(series: pd.Series, col_name: str) -> pd.Series:
     has_nulls = bool(series.isna().any())
     converted: list[bool | object] = []
@@ -322,6 +422,8 @@ def run_cleaning_pipeline(
             working_df, summary = _apply_remove_columns(working_df, op)
         elif op.operation_type == "trim_whitespace":
             working_df, summary = _apply_trim_whitespace(working_df, op)
+        elif op.operation_type == "standardize_text_case":
+            working_df, summary = _apply_standardize_text_case(working_df, op)
         elif op.operation_type == "convert_dtype":
             working_df, summary = _apply_convert_dtype(working_df, op)
         else:
@@ -364,6 +466,7 @@ def run_cleaning_pipeline(
         quality_score_after=after_profile.quality_score,
         quality_score_delta=round(after_profile.quality_score - before_profile.quality_score, 1),
         operations_applied=operation_summaries,
+        column_drift=_compute_column_drift(before_profile, after_profile),
     )
 
     return working_df, after_profile, diff_summary
