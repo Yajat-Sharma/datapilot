@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
@@ -13,17 +14,47 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { Navbar, type ApiHealthState } from "@/components/Navbar";
-import { CategoricalAnalysisSection } from "@/components/eda/CategoricalAnalysisSection";
-import { CorrelationMatrixSection } from "@/components/eda/CorrelationMatrixSection";
-import { EdaOverviewSection } from "@/components/eda/EdaOverviewSection";
-import { ExecutiveSummaryView } from "@/components/eda/ExecutiveSummaryView";
-import { InteractiveChartsSection } from "@/components/eda/InteractiveChartsSection";
-import { NumericalAnalysisSection } from "@/components/eda/NumericalAnalysisSection";
-import { RelationshipsSection } from "@/components/eda/RelationshipsSection";
-import { StatisticalSummaryTable } from "@/components/eda/StatisticalSummaryTable";
 import { ApiError, fetchDatasetEda, fetchHealth, splitFilename } from "@/lib/api";
 import { getLatestDatasetId } from "@/lib/recentAnalyses";
 import type { EdaReportResponse } from "@/types/eda";
+
+// ── Lazy-load heavy sections so the initial JS bundle stays small ──────────
+const SectionSkeleton = () => (
+  <div className="mt-4 h-32 animate-pulse rounded-2xl bg-[#f5f5f7]" />
+);
+
+const ExecutiveSummaryView = dynamic(
+  () => import("@/components/eda/ExecutiveSummaryView").then((m) => ({ default: m.ExecutiveSummaryView })),
+  { loading: () => <SectionSkeleton />, ssr: false }
+);
+const InteractiveChartsSection = dynamic(
+  () => import("@/components/eda/InteractiveChartsSection").then((m) => ({ default: m.InteractiveChartsSection })),
+  { loading: () => <SectionSkeleton />, ssr: false }
+);
+const RelationshipsSection = dynamic(
+  () => import("@/components/eda/RelationshipsSection").then((m) => ({ default: m.RelationshipsSection })),
+  { loading: () => <SectionSkeleton />, ssr: false }
+);
+const EdaOverviewSection = dynamic(
+  () => import("@/components/eda/EdaOverviewSection").then((m) => ({ default: m.EdaOverviewSection })),
+  { loading: () => <SectionSkeleton />, ssr: false }
+);
+const StatisticalSummaryTable = dynamic(
+  () => import("@/components/eda/StatisticalSummaryTable").then((m) => ({ default: m.StatisticalSummaryTable })),
+  { loading: () => <SectionSkeleton />, ssr: false }
+);
+const NumericalAnalysisSection = dynamic(
+  () => import("@/components/eda/NumericalAnalysisSection").then((m) => ({ default: m.NumericalAnalysisSection })),
+  { loading: () => <SectionSkeleton />, ssr: false }
+);
+const CorrelationMatrixSection = dynamic(
+  () => import("@/components/eda/CorrelationMatrixSection").then((m) => ({ default: m.CorrelationMatrixSection })),
+  { loading: () => <SectionSkeleton />, ssr: false }
+);
+const CategoricalAnalysisSection = dynamic(
+  () => import("@/components/eda/CategoricalAnalysisSection").then((m) => ({ default: m.CategoricalAnalysisSection })),
+  { loading: () => <SectionSkeleton />, ssr: false }
+);
 
 function buildMarkdownReport(report: EdaReportResponse): string {
   const { executive_summary: exec, overview } = report;

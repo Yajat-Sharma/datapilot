@@ -195,11 +195,19 @@ export async function resetDataset(datasetId: string): Promise<CleaningResponse>
   return parseApiResponse<CleaningResponse>(response, "Failed to reset dataset");
 }
 
+// Client-side EDA cache – skips refetch on same-session navigation (2 min TTL)
+const _edaClientCache = new Map<string, { report: EdaReportResponse; ts: number }>();
+const _EDA_CLIENT_TTL_MS = 2 * 60 * 1000;
+
 export async function fetchDatasetEda(
   datasetId: string,
   version?: number | null,
   signal?: AbortSignal
 ): Promise<EdaReportResponse> {
+  const cacheKey = `${datasetId}:${version ?? "latest"}`;
+  const hit = _edaClientCache.get(cacheKey);
+  if (hit && Date.now() - hit.ts < _EDA_CLIENT_TTL_MS) return hit.report;
+
   const query = typeof version === "number" ? `?version=${version}` : "";
   const response = await safeFetch(
     `${API_BASE_URL}/api/datasets/${encodeURIComponent(datasetId)}/eda${query}`,
@@ -209,7 +217,9 @@ export async function fetchDatasetEda(
       headers: { Accept: "application/json" },
     }
   );
-  return parseApiResponse<EdaReportResponse>(response, "Failed to load EDA report");
+  const report = await parseApiResponse<EdaReportResponse>(response, "Failed to load EDA report");
+  _edaClientCache.set(cacheKey, { report, ts: Date.now() });
+  return report;
 }
 
 export async function fetchDatasetGroupBy(
