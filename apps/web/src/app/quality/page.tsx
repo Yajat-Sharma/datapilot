@@ -357,13 +357,7 @@ function QualityWorkspace() {
 
             <FlaggedRowsPanel flaggedRows={datasetState.profile.flagged_rows ?? []} />
 
-            <ReproducibleRecipesCard
-              datasetId={datasetState.dataset_id}
-              filename={datasetState.filename}
-              columns={datasetState.columns}
-              currentVersion={datasetState.current_version}
-              onQueueBatch={handleQueueBatch}
-            />
+            {/* ReproducibleRecipesCard hidden — not user-facing */}
           </div>
         )}
       </main>
