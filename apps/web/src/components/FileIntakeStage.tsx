@@ -209,9 +209,17 @@ export function FileIntakeStage({
             <button
               type="button"
               onClick={() => inputRef.current?.click()}
-              className="mt-6 inline-flex min-h-10 items-center justify-center rounded-full border border-black/12 bg-white px-5 py-2 text-sm font-medium text-[#1d1d1f] shadow-2xs transition hover:border-black/25 hover:bg-[#f5f5f7]"
+              className="group/browse mt-6 inline-flex min-h-10 items-center justify-center rounded-full border border-black/12 bg-white px-5 py-2 text-sm font-medium text-[#1d1d1f] shadow-2xs transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-[#0071e3]/40 hover:text-[#0071e3] hover:shadow-[0_8px_18px_-6px_rgba(0,113,227,0.28)] active:translate-y-0 active:scale-[0.98] focus-visible:border-[#0071e3]/50 focus-visible:text-[#0071e3]"
             >
-              Browse files
+              <span
+                aria-hidden="true"
+                className="grid grid-cols-[0fr] opacity-0 transition-[grid-template-columns,opacity,margin] duration-200 ease-out group-hover/browse:mr-2 group-hover/browse:grid-cols-[1fr] group-hover/browse:opacity-100 group-focus-visible/browse:mr-2 group-focus-visible/browse:grid-cols-[1fr] group-focus-visible/browse:opacity-100"
+              >
+                <span className="overflow-hidden">
+                  <FolderOpen className="size-4 -translate-x-1 transition-transform duration-200 ease-out group-hover/browse:translate-x-0 group-focus-visible/browse:translate-x-0" />
+                </span>
+              </span>
+              <span>Browse files</span>
             </button>
           </div>
         ) : (
