@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Eye, History, Play, Plus, RotateCcw, Trash2, Undo2 } from "lucide-react";
+import { ChevronDown, Eye, History, Play, Plus, RotateCcw, SlidersHorizontal, Trash2, Undo2 } from "lucide-react";
 import type {
   CleaningOperation,
   CleaningOperationType,
@@ -73,6 +73,8 @@ export function CleaningWorkbench({
   const [targetDtype, setTargetDtype] = useState<TargetDtype>("float");
   const [trimAllText, setTrimAllText] = useState<boolean>(true);
   const [caseStyle, setCaseStyle] = useState<TextCaseStyle>("title");
+  const [showBuilder, setShowBuilder] = useState<boolean>(false);
+  const [showHistory, setShowHistory] = useState<boolean>(false);
 
   const effectiveCol =
     columns.some((c) => c.name === selectedColumn) ? selectedColumn : columns[0]?.name ?? "";
@@ -132,15 +134,28 @@ export function CleaningWorkbench({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 id="workbench-heading" className="text-base font-semibold text-[#1d1d1f]">
-            Cleaning Workbench
+            Custom Cleaning &amp; Controls
           </h2>
           <p className="mt-0.5 text-xs text-[#6e6e73]">
-            Build operations, preview before-and-after diffs safely, then apply or undo at any
-            time.
+            Undo recent changes anytime, or open the rule builder for manual edits.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-expanded={showBuilder}
+            onClick={() => setShowBuilder((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-[#fbfbfd] px-3.5 py-1.5 text-xs font-medium text-[#1d1d1f] transition hover:bg-[#f5f5f7]"
+          >
+            <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+            <span>{showBuilder ? "Hide Custom Rules" : "Custom Rule Builder"}</span>
+            <ChevronDown
+              className={`size-3.5 transition-transform ${showBuilder ? "rotate-180" : ""}`}
+              aria-hidden="true"
+            />
+          </button>
+
           <button
             type="button"
             disabled={!canUndo || isBusy}
@@ -164,7 +179,8 @@ export function CleaningWorkbench({
       </div>
 
       {/* Add operation form */}
-      <div className="grid grid-cols-1 gap-3 rounded-2xl border border-black/6 bg-[#fbfbfd] p-4 sm:grid-cols-2 lg:grid-cols-4">
+      {showBuilder && (
+        <div className="grid grid-cols-1 gap-3 rounded-2xl border border-black/6 bg-[#fbfbfd] p-4 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <label htmlFor="op-type-select" className="block text-xs font-medium text-[#6e6e73]">
             Operation
@@ -323,15 +339,16 @@ export function CleaningWorkbench({
             <span>Add Operation</span>
           </button>
         </div>
-      </div>
+        </div>
+      )}
 
       {/* Queued Operations */}
-      <div>
-        <div className="flex items-center justify-between">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6e6e73]">
-            Queued Operations ({queuedOperations.length})
-          </h3>
-          {queuedOperations.length > 0 && (
+      {queuedOperations.length > 0 && (
+        <div>
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6e6e73]">
+              Queued Operations ({queuedOperations.length})
+            </h3>
             <button
               type="button"
               onClick={onClearQueue}
@@ -339,15 +356,8 @@ export function CleaningWorkbench({
             >
               Clear queue
             </button>
-          )}
-        </div>
+          </div>
 
-        {queuedOperations.length === 0 ? (
-          <p className="mt-2 rounded-2xl border border-dashed border-black/10 bg-[#fbfbfd] p-4 text-xs text-[#6e6e73]">
-            Queue one or more recommendations or custom operations above to preview exact cell and
-            row changes.
-          </p>
-        ) : (
           <ul className="mt-2.5 space-y-2">
             {queuedOperations.map((op, index) => (
               <li
@@ -369,52 +379,65 @@ export function CleaningWorkbench({
               </li>
             ))}
           </ul>
-        )}
 
-        <div className="mt-4 flex flex-wrap gap-3">
-          <button
-            type="button"
-            disabled={queuedOperations.length === 0 || isBusy}
-            onClick={onPreview}
-            className="inline-flex items-center gap-2 rounded-full border border-[#0071e3] bg-white px-5 py-2 text-sm font-medium text-[#0071e3] transition hover:bg-[#0071e3]/5 disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            <Eye className="size-4" aria-hidden="true" />
-            <span>Preview Changes</span>
-          </button>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={onPreview}
+              className="inline-flex items-center gap-2 rounded-full border border-[#0071e3] bg-white px-5 py-2 text-sm font-medium text-[#0071e3] transition hover:bg-[#0071e3]/5 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <Eye className="size-4" aria-hidden="true" />
+              <span>Preview Changes</span>
+            </button>
 
-          <button
-            type="button"
-            disabled={queuedOperations.length === 0 || isBusy}
-            onClick={onApply}
-            className="inline-flex items-center gap-2 rounded-full bg-[#0071e3] px-5 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-[#0077ed] disabled:cursor-not-allowed disabled:opacity-45"
-          >
-            <Play className="size-4" aria-hidden="true" />
-            <span>Apply Cleaning</span>
-          </button>
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={onApply}
+              className="inline-flex items-center gap-2 rounded-full bg-[#0071e3] px-5 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-[#0077ed] disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <Play className="size-4" aria-hidden="true" />
+              <span>Apply Cleaning</span>
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Reversible Snapshot History */}
-      <div className="border-t border-black/6 pt-4">
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#6e6e73]">
-          <History className="size-3.5" aria-hidden="true" />
-          <span>Snapshot History (v{currentVersion} active)</span>
+      {history.length > 1 && (
+        <div className="border-t border-black/6 pt-4">
+          <button
+            type="button"
+            aria-expanded={showHistory}
+            onClick={() => setShowHistory((prev) => !prev)}
+            className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#6e6e73] hover:text-[#1d1d1f]"
+          >
+            <History className="size-3.5" aria-hidden="true" />
+            <span>Version History (v{currentVersion} active)</span>
+            <ChevronDown
+              className={`size-3.5 transition-transform ${showHistory ? "rotate-180" : ""}`}
+              aria-hidden="true"
+            />
+          </button>
+          {showHistory && (
+            <ol className="mt-2.5 flex flex-wrap gap-2">
+              {history.map((snap) => (
+                <li
+                  key={snap.version}
+                  className={`rounded-full border px-3 py-1 text-xs ${
+                    snap.version === currentVersion
+                      ? "border-[#0071e3]/40 bg-[#0071e3]/8 font-semibold text-[#0071e3]"
+                      : "border-black/8 bg-[#fbfbfd] text-[#6e6e73]"
+                  }`}
+                >
+                  v{snap.version}: {snap.label} ({snap.quality_score}/100)
+                </li>
+              ))}
+            </ol>
+          )}
         </div>
-        <ol className="mt-2.5 flex flex-wrap gap-2">
-          {history.map((snap) => (
-            <li
-              key={snap.version}
-              className={`rounded-full border px-3 py-1 text-xs ${
-                snap.version === currentVersion
-                  ? "border-[#0071e3]/40 bg-[#0071e3]/8 font-semibold text-[#0071e3]"
-                  : "border-black/8 bg-[#fbfbfd] text-[#6e6e73]"
-              }`}
-            >
-              v{snap.version}: {snap.label} ({snap.quality_score}/100)
-            </li>
-          ))}
-        </ol>
-      </div>
+      )}
     </section>
   );
 }

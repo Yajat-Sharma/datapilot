@@ -87,7 +87,39 @@ export function QualityScoreCard({ profile }: QualityScoreCardProps) {
           </div>
         </div>
 
-        <div className="w-full flex-1 space-y-3">
+        <dl className="grid w-full flex-1 grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="rounded-2xl bg-[#f5f5f7] p-4">
+            <dt className="text-xs font-medium text-[#6e6e73]">Rows</dt>
+            <dd className="mt-1 text-xl font-semibold tabular-nums text-[#1d1d1f]">
+              {profile.row_count.toLocaleString()}
+            </dd>
+          </div>
+          <div className="rounded-2xl bg-[#f5f5f7] p-4">
+            <dt className="text-xs font-medium text-[#6e6e73]">Columns</dt>
+            <dd className="mt-1 text-xl font-semibold tabular-nums text-[#1d1d1f]">
+              {profile.column_count}
+            </dd>
+          </div>
+          <div className="rounded-2xl bg-[#f5f5f7] p-4">
+            <dt className="text-xs font-medium text-[#6e6e73]">Missing Cells</dt>
+            <dd className="mt-1 text-xl font-semibold tabular-nums text-[#1d1d1f]">
+              {profile.missing_cell_count.toLocaleString()}
+            </dd>
+          </div>
+          <div className="rounded-2xl bg-[#f5f5f7] p-4">
+            <dt className="text-xs font-medium text-[#6e6e73]">Duplicates</dt>
+            <dd className="mt-1 text-xl font-semibold tabular-nums text-[#1d1d1f]">
+              {profile.duplicate_row_count.toLocaleString()}
+            </dd>
+          </div>
+        </dl>
+      </div>
+
+      <details className="mt-5 rounded-2xl border border-black/6 bg-[#fbfbfd] px-4 py-3 text-xs">
+        <summary className="cursor-pointer select-none font-medium text-[#0071e3] hover:underline">
+          Score Formula &amp; Detailed Breakdown
+        </summary>
+        <div className="mt-3 space-y-2.5">
           {breakdownRows.map((item) => {
             const pct = item.max > 0 ? Math.round((item.value / item.max) * 100) : 100;
             return (
@@ -107,13 +139,12 @@ export function QualityScoreCard({ profile }: QualityScoreCardProps) {
               </div>
             );
           })}
+          <p className="pt-1 text-xs leading-relaxed text-[#6e6e73]">
+            <strong className="font-medium text-[#1d1d1f]">Scoring formula:</strong>{" "}
+            {breakdown.formula_summary}
+          </p>
         </div>
-      </div>
-
-      <p className="mt-5 rounded-2xl bg-[#f5f5f7] px-4 py-3 text-xs leading-relaxed text-[#6e6e73]">
-        <strong className="font-medium text-[#1d1d1f]">Scoring formula:</strong>{" "}
-        {breakdown.formula_summary}
-      </p>
+      </details>
     </section>
   );
 }

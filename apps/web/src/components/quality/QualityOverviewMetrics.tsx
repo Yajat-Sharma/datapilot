@@ -1,4 +1,7 @@
-import { AlertTriangle, CheckCircle2, Copy, Database, Grid3x3, Sparkles } from "lucide-react";
+"use client";
+
+import { useState } from "react";
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp } from "lucide-react";
 import type { ColumnProfile, DatasetProfileReport } from "@/types/quality";
 
 interface QualityOverviewMetricsProps {
@@ -31,77 +34,54 @@ function StatusBadge({ status }: { status: ColumnProfile["quality_status"] }) {
 }
 
 export function QualityOverviewMetrics({ profile }: QualityOverviewMetricsProps) {
+  const [expanded, setExpanded] = useState(false);
+  const cleanCount = profile.columns.filter((c) => c.quality_status === "good").length;
+  const issueCount = profile.columns.length - cleanCount;
+
   return (
     <section
       aria-labelledby="overview-metrics-heading"
-      className="space-y-6 rounded-3xl border border-black/8 bg-white p-6 shadow-[var(--shadow-card)] sm:p-8"
+      className="rounded-3xl border border-black/8 bg-white p-6 shadow-[var(--shadow-card)] sm:p-7"
     >
-      <div>
-        <h2 id="overview-metrics-heading" className="text-lg font-semibold text-[#1d1d1f]">
-          Missing Values, Duplicates &amp; Column Diagnostics
-        </h2>
-        <p className="mt-1 text-sm text-[#6e6e73]">
-          Full statistical profile across all {profile.row_count.toLocaleString()} rows and{" "}
-          {profile.column_count} columns.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 id="overview-metrics-heading" className="text-base font-semibold text-[#1d1d1f]">
+            Column Diagnostics ({profile.column_count} columns)
+          </h2>
+          <p className="mt-0.5 text-xs text-[#6e6e73]">
+            {cleanCount} clean · {issueCount} need review across {profile.row_count.toLocaleString()}{" "}
+            rows.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((prev) => !prev)}
+          className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-[#fbfbfd] px-3.5 py-1.5 text-xs font-medium text-[#1d1d1f] transition hover:border-black/25"
+        >
+          {expanded ? (
+            <>
+              <ChevronUp className="size-3.5" aria-hidden="true" />
+              <span>Hide Column Details</span>
+            </>
+          ) : (
+            <>
+              <ChevronDown className="size-3.5" aria-hidden="true" />
+              <span>Inspect Columns</span>
+            </>
+          )}
+        </button>
       </div>
 
-      {/* Dataset-level summary tiles */}
-      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl bg-[#f5f5f7] p-4">
-          <dt className="flex items-center gap-1.5 text-xs font-medium text-[#6e6e73]">
-            <Database className="size-3.5" aria-hidden="true" />
-            <span>Rows &amp; Columns</span>
-          </dt>
-          <dd className="mt-1.5 text-xl font-semibold tabular-nums text-[#1d1d1f]">
-            {profile.row_count.toLocaleString()} × {profile.column_count}
-          </dd>
-        </div>
-
-        <div className="rounded-2xl bg-[#f5f5f7] p-4">
-          <dt className="flex items-center gap-1.5 text-xs font-medium text-[#6e6e73]">
-            <Grid3x3 className="size-3.5" aria-hidden="true" />
-            <span>Missing Cells</span>
-          </dt>
-          <dd className="mt-1.5 text-xl font-semibold tabular-nums text-[#1d1d1f]">
-            {profile.missing_cell_count.toLocaleString()}{" "}
-            <span className="text-sm font-normal text-[#6e6e73]">
-              ({profile.missing_percentage}%)
-            </span>
-          </dd>
-        </div>
-
-        <div className="rounded-2xl bg-[#f5f5f7] p-4">
-          <dt className="flex items-center gap-1.5 text-xs font-medium text-[#6e6e73]">
-            <Copy className="size-3.5" aria-hidden="true" />
-            <span>Duplicate Rows</span>
-          </dt>
-          <dd className="mt-1.5 text-xl font-semibold tabular-nums text-[#1d1d1f]">
-            {profile.duplicate_row_count.toLocaleString()}{" "}
-            <span className="text-sm font-normal text-[#6e6e73]">
-              ({profile.duplicate_percentage}%)
-            </span>
-          </dd>
-        </div>
-
-        <div className="rounded-2xl bg-[#f5f5f7] p-4">
-          <dt className="flex items-center gap-1.5 text-xs font-medium text-[#6e6e73]">
-            <Sparkles className="size-3.5" aria-hidden="true" />
-            <span>Recommendations</span>
-          </dt>
-          <dd className="mt-1.5 text-xl font-semibold tabular-nums text-[#1d1d1f]">
-            {profile.recommendations.length}
-          </dd>
-        </div>
-      </dl>
-
       {/* Column-level diagnostics table */}
-      <div
-        tabIndex={0}
-        role="region"
-        aria-labelledby="column-profile-caption"
-        className="table-wrapper"
-      >
+      {expanded && (
+        <div
+          tabIndex={0}
+          role="region"
+          aria-labelledby="column-profile-caption"
+          className="table-wrapper mt-5"
+        >
         <table className="csv-preview-table">
           <caption id="column-profile-caption" className="visually-hidden">
             Column-level data quality metrics for {profile.filename}
@@ -160,7 +140,8 @@ export function QualityOverviewMetrics({ profile }: QualityOverviewMetricsProps)
             ))}
           </tbody>
         </table>
-      </div>
+        </div>
+      )}
     </section>
   );
 }

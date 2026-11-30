@@ -1,4 +1,4 @@
-import { Plus, Wand2 } from "lucide-react";
+import { Plus, Sparkles, Wand2 } from "lucide-react";
 import type {
   CleaningOperation,
   CleaningRecommendation,
@@ -8,7 +8,10 @@ import type {
 
 interface RecommendationsPanelProps {
   recommendations: CleaningRecommendation[];
+  isBusy?: boolean;
   onQueueOperation: (operation: CleaningOperation) => void;
+  onApplyOne?: (operation: CleaningOperation) => void;
+  onApplyAll?: (operations: CleaningOperation[]) => void;
 }
 
 function recommendationToOperation(rec: CleaningRecommendation): CleaningOperation {
@@ -38,28 +41,45 @@ function recommendationToOperation(rec: CleaningRecommendation): CleaningOperati
 
 export function RecommendationsPanel({
   recommendations,
+  isBusy = false,
   onQueueOperation,
+  onApplyOne,
+  onApplyAll,
 }: RecommendationsPanelProps) {
   return (
     <section
       aria-labelledby="recommendations-heading"
       className="rounded-3xl border border-black/8 bg-white p-6 shadow-[var(--shadow-card)] sm:p-7"
     >
-      <div className="flex items-center gap-2.5">
-        <span
-          aria-hidden="true"
-          className="inline-flex size-8 items-center justify-center rounded-xl bg-[#f5f5f7] text-[#0071e3]"
-        >
-          <Wand2 className="size-4" />
-        </span>
-        <div>
-          <h2 id="recommendations-heading" className="text-base font-semibold text-[#1d1d1f]">
-            Cleaning Recommendations
-          </h2>
-          <p className="text-xs text-[#6e6e73]">
-            Deterministic suggestions derived from missingness, duplicates, outliers, and spacing.
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <span
+            aria-hidden="true"
+            className="inline-flex size-8 items-center justify-center rounded-xl bg-[#f5f5f7] text-[#0071e3]"
+          >
+            <Wand2 className="size-4" />
+          </span>
+          <div>
+            <h2 id="recommendations-heading" className="text-base font-semibold text-[#1d1d1f]">
+              Quick Fixes
+            </h2>
+            <p className="text-xs text-[#6e6e73]">
+              One-click ways to clean your data safely. Every change can be undone.
+            </p>
+          </div>
         </div>
+
+        {recommendations.length > 0 && onApplyAll && (
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() => onApplyAll(recommendations.map(recommendationToOperation))}
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#0071e3] px-4 py-2 text-xs font-medium text-white shadow-sm transition hover:bg-[#0077ed] disabled:opacity-50"
+          >
+            <Sparkles className="size-3.5" aria-hidden="true" />
+            <span>Auto-Clean All ({recommendations.length})</span>
+          </button>
+        )}
       </div>
 
       {recommendations.length === 0 ? (
@@ -96,14 +116,27 @@ export function RecommendationsPanel({
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => onQueueOperation(recommendationToOperation(rec))}
-                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-black/10 bg-white px-3.5 py-2 text-xs font-medium text-[#1d1d1f] shadow-2xs transition hover:border-[#0071e3] hover:text-[#0071e3]"
-                >
-                  <Plus className="size-3.5" aria-hidden="true" />
-                  <span>Queue Fix</span>
-                </button>
+                <div className="flex shrink-0 items-center gap-2">
+                  {onApplyOne && (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => onApplyOne(recommendationToOperation(rec))}
+                      className="inline-flex items-center justify-center rounded-full bg-[#1d1d1f] px-3.5 py-2 text-xs font-medium text-white transition hover:bg-black disabled:opacity-50"
+                    >
+                      Fix Now
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => onQueueOperation(recommendationToOperation(rec))}
+                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full border border-black/10 bg-white px-3.5 py-2 text-xs font-medium text-[#1d1d1f] shadow-2xs transition hover:border-[#0071e3] hover:text-[#0071e3] disabled:opacity-50"
+                  >
+                    <Plus className="size-3.5" aria-hidden="true" />
+                    <span>Queue Fix</span>
+                  </button>
+                </div>
               </li>
             );
           })}

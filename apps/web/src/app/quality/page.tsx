@@ -136,6 +136,23 @@ function QualityWorkspace() {
     setQueuedOperations((prev) => [...prev, ...operations]);
   };
 
+  const handleApplyOperationsDirect = async (operations: CleaningOperation[]) => {
+    if (!datasetState || operations.length === 0) return;
+    setIsBusy(true);
+    setErrorMessage(null);
+    try {
+      const resp = await applyCleaning(datasetState.dataset_id, operations);
+      syncFromMutationResponse(resp);
+      setQueuedOperations([]);
+    } catch (error) {
+      setErrorMessage(
+        error instanceof ApiError ? error.message : "Failed to apply cleaning operations."
+      );
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
   const handleApply = async () => {
     if (!datasetState || queuedOperations.length === 0) return;
     setIsBusy(true);
@@ -235,9 +252,9 @@ function QualityWorkspace() {
               <a
                 href={getExportCsvUrl(datasetState.dataset_id, datasetState.current_version)}
                 download
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#0071e3] px-4 py-2 text-xs font-medium text-white shadow-sm transition hover:bg-[#0077ed]"
+                className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#0077ed] to-[#005ec4] px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-[#0071e3]/30 ring-2 ring-[#0071e3]/20 ring-offset-2 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-[#0071e3]/40 hover:brightness-105 active:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0071e3]"
               >
-                <Download className="size-3.5" aria-hidden="true" />
+                <Download className="size-4" aria-hidden="true" />
                 <span>Download Cleaned CSV</span>
               </a>
               <Link
@@ -310,14 +327,13 @@ function QualityWorkspace() {
           <div className="mt-8 space-y-6">
             <QualityScoreCard profile={datasetState.profile} />
 
-            <QualityOverviewMetrics profile={datasetState.profile} />
-
             <RecommendationsPanel
               recommendations={datasetState.profile.recommendations}
+              isBusy={isBusy}
               onQueueOperation={handleQueueOperation}
+              onApplyOne={(op) => handleApplyOperationsDirect([op])}
+              onApplyAll={handleApplyOperationsDirect}
             />
-
-            <FlaggedRowsPanel flaggedRows={datasetState.profile.flagged_rows ?? []} />
 
             <CleaningWorkbench
               columns={datasetState.profile.columns}
@@ -335,6 +351,12 @@ function QualityWorkspace() {
               onReset={handleReset}
             />
 
+            {comparison && <BeforeAfterComparison comparison={comparison} />}
+
+            <QualityOverviewMetrics profile={datasetState.profile} />
+
+            <FlaggedRowsPanel flaggedRows={datasetState.profile.flagged_rows ?? []} />
+
             <ReproducibleRecipesCard
               datasetId={datasetState.dataset_id}
               filename={datasetState.filename}
@@ -342,8 +364,6 @@ function QualityWorkspace() {
               currentVersion={datasetState.current_version}
               onQueueBatch={handleQueueBatch}
             />
-
-            {comparison && <BeforeAfterComparison comparison={comparison} />}
           </div>
         )}
       </main>
