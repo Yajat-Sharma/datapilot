@@ -214,8 +214,11 @@ function EdaWorkspace() {
                   <span>{filenameParts.stem}</span>
                   {filenameParts.ext}
                 </span>
-                <span className="rounded-full bg-[#f5f5f7] px-2.5 py-0.5 font-mono text-xs text-[#6e6e73]">
-                  v{edaReport.overview.version}
+                <span className="flex items-center gap-1 rounded-full bg-[#f0f7ff] px-2.5 py-0.5 text-xs font-medium text-[#0071e3]">
+                  {edaReport.overview.version_label}
+                  <span className="text-[10px] font-normal text-[#6e6e73]">
+                    · v{edaReport.overview.version}
+                  </span>
                 </span>
               </div>
 
