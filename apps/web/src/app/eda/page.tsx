@@ -228,9 +228,9 @@ function EdaWorkspace() {
                     "text/markdown;charset=utf-8"
                   )
                 }
-                className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-4 py-2 text-xs font-medium text-[#1d1d1f] transition hover:bg-[#f5f5f7]"
+                className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#0077ed] to-[#005ec4] px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-[#0071e3]/30 ring-2 ring-[#0071e3]/20 ring-offset-2 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-[#0071e3]/40 hover:brightness-105 active:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0071e3]"
               >
-                <Download className="size-3.5" aria-hidden="true" />
+                <Download className="size-4" aria-hidden="true" />
                 <span>Export Report (.md)</span>
               </button>
 
@@ -243,7 +243,7 @@ function EdaWorkspace() {
                     "application/json;charset=utf-8"
                   )
                 }
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#1d1d1f] px-4 py-2 text-xs font-medium text-white shadow-sm transition hover:bg-black"
+                className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-4 py-2.5 text-xs font-medium text-[#1d1d1f] shadow-sm transition hover:bg-[#f5f5f7]"
               >
                 <Download className="size-3.5" aria-hidden="true" />
                 <span>Export JSON</span>
