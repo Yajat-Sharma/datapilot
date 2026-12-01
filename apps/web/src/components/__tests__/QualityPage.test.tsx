@@ -405,10 +405,10 @@ describe("Data Quality Page (Phase 2)", () => {
 
     render(<QualityPage />);
 
-    expect(await screen.findByText(/Exact Flagged Rows Inspector/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Inspect 1 Flagged Rows/i }));
+    expect(await screen.findByText(/Unusual & Repeated Rows/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /View 1 Unusual Rows/i }));
     expect(screen.getByText(/Row 5/i)).toBeInTheDocument();
-    expect(screen.getByText(/IQR statistical outlier/i)).toBeInTheDocument();
+    expect(screen.getByText(/Much higher or lower than most other entries in this column/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Queue Fix/i }));
     fireEvent.click(screen.getByRole("button", { name: /Apply Cleaning/i }));
