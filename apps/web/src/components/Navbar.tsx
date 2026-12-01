@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Layers, Menu, ShieldCheck } from "lucide-react";
+import { Layers, Menu } from "lucide-react";
 
 export type ApiHealthState = "checking" | "online" | "offline";
 
@@ -177,19 +177,7 @@ export function Navbar({
         </Link>
 
         <div className="flex items-center gap-3">
-          {variant === "minimal" ? (
-            <span
-              className="inline-flex items-center gap-1.5 rounded-full border border-black/8 bg-white px-3 py-1 text-xs font-medium text-[#6e6e73]"
-              aria-label={`Backend API status: ${apiHealth}`}
-            >
-              <ShieldCheck className="size-3.5 text-[#0071e3]" aria-hidden="true" />
-              <span>
-                {apiHealth === "offline"
-                  ? "API Offline"
-                  : `No account required · ${maxUploadMb} MB max`}
-              </span>
-            </span>
-          ) : (
+          {variant === "minimal" ? null : (
             <>
               <span
                 className="hidden items-center gap-1.5 rounded-full border border-black/8 bg-white px-2.5 py-1 text-xs font-medium text-[#6e6e73] sm:inline-flex"
