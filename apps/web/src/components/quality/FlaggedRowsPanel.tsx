@@ -208,7 +208,7 @@ export function FlaggedRowsPanel({ flaggedRows }: FlaggedRowsPanelProps) {
                           </span>
                         </div>
                       </td>
-                      <td className="text-[#424245]">{friendly.summary}</td>
+                      <td className="min-w-[240px] !whitespace-normal text-[#424245]">{friendly.summary}</td>
                       <td className="max-w-xs truncate text-[#6e6e73]" title={previewPairs}>
                         {previewPairs}
                       </td>
