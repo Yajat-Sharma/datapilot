@@ -1,101 +1,225 @@
 # DataPilot
 
-DataPilot is an automated CSV cleaning and exploratory data analysis (EDA) platform built as a clean monorepo.
+**Turn messy datasets into reliable, reusable data workflows.**
 
-## Phase 1 Scope (Preserved)
+DataPilot is a data quality, cleaning, and exploratory data analysis platform built to make working with real-world datasets more transparent, reproducible, and reliable.
 
-- **Monorepo Layout**
-  - `apps/web`: Next.js + TypeScript + Tailwind CSS Apple-inspired dashboard
-  - `services/api`: FastAPI + Pandas + NumPy + SciPy backend
-- **Homepage Dashboard (`/`)**
-  - DataPilot branding and live backend status badge
-  - Drag-and-drop & file-picker CSV upload
-  - Supported file format and validation rules summary
-  - Recent analyses list (populated strictly from real uploads in browser `localStorage`)
-  - Responsive navigation bar linking `/`, `/quality`, and `/eda`
-- **Core Endpoints**
-  - `GET /health` — Service readiness and upload limit metadata
-  - `POST /api/upload` — Streams uploads into an isolated temporary directory, enforces `.csv` extension, size limits, binary null-byte detection, encoding checks, and Pandas parsing (`on_bad_lines="error"`), stores an immutable `v0` dataset session, and returns metadata + a 10-row JSON-safe preview.
+Instead of simply cleaning a CSV once, DataPilot helps users understand data quality issues, preview transformations, detect statistical changes, reuse cleaning workflows, and explore meaningful insights.
 
----
+## Why DataPilot?
 
-## Phase 2 Scope: Data Profiling & Reversible Cleaning Engine
+Traditional spreadsheet workflows and one-off AI prompts can help analyze data, but recurring data work needs more:
 
-### Modular Data Profiling (`services/api/app/services/profiler.py`)
-- Detects missing values per column (count + percentage), exact duplicate rows, inferred column types (`numeric`, `categorical`, `boolean`, `datetime`, `text`), unique counts, and leading/trailing whitespace issues.
-- Computes numerical statistics (`mean`, `median`, `std`, `min`, `max`, `Q1`, `Q3`, `IQR`, `skewness` via SciPy) and **IQR outlier bounds** (`[Q1 - 1.5*IQR, Q3 + 1.5*IQR]`).
-- Generates deterministic, rule-based **Cleaning Recommendations** (no AI).
+- Reproducible cleaning workflows.
+- Transparent before-and-after comparisons.
+- Statistical distortion detection.
+- Exact identification of problematic rows.
+- Reusable validation and analysis processes.
 
-### Documented Quality Score Formula (0–100)
+DataPilot brings these capabilities together in one workspace.
+
+## Core Features
+
+### 1. Data Profiling & Quality Assessment
+
+- Missing-value detection and analysis.
+- Duplicate-row identification.
+- Automatic column-type inference.
+- Numeric distribution statistics.
+- IQR-based outlier detection.
+- Whitespace and formatting issue detection.
+- Deterministic cleaning recommendations.
+
+### 2. Reversible Data Cleaning
+
+- Remove duplicate rows.
+- Handle missing numeric and categorical values.
+- Convert column data types safely.
+- Remove unnecessary columns.
+- Trim whitespace.
+- Preview changes before applying them.
+- Undo transformations and restore previous snapshots.
+
+The original uploaded dataset remains immutable.
+
+### 3. Reproducible Cleaning Recipes
+
+Turn cleaning operations into reusable assets.
+
+- Generate standalone Pandas Python scripts.
+- Export cleaning recipes as JSON.
+- Save recipes in browser storage.
+- Queue saved recipes for future datasets with matching columns.
+- Replay transformations consistently.
+
+### 4. Statistical Distortion Guard
+
+Cleaning data should not silently change the meaning of your analysis.
+
+DataPilot compares important numeric statistics before and after transformations:
+
+- Mean shift.
+- Median shift.
+- Standard deviation shift.
+- Impact classification: minimal, moderate, or high.
+
+Users can review these changes before committing cleaning operations.
+
+### 5. Case-Collision Detection
+
+Automatically identify categorical values that differ only in letter casing.
+
+For example:
+
+- `Pro Plan`
+- `pro plan`
+- `PRO PLAN`
+
+DataPilot can recommend standardization using lowercase, uppercase, or title case.
+
+### 6. Exact Flagged-Row Inspector
+
+Inspect problematic records with:
+
+- Exact CSV row numbers.
+- Flagging reasons.
+- Offending values.
+- Relevant row context.
+
+Currently supports duplicate and IQR-outlier inspection.
+
+### 7. Exploratory Data Analysis
+
+- Descriptive statistics.
+- Pearson and Spearman correlations.
+- Distribution analysis.
+- Categorical frequency analysis.
+- Grouped comparisons.
+- Interactive visualizations.
+- Plain-English executive summaries.
+- Optional AI-assisted explanations based on verified Python calculations.
+
+AI is used to explain results, not invent or calculate metrics.
+
+## Product Experience
+
+DataPilot follows a simple workflow:
+
+1. Upload a CSV or supported PDF.
+2. Inspect the dataset.
+3. Choose to clean data or explore insights.
+4. Preview and approve cleaning operations.
+5. Export cleaned data or reusable recipes.
+
+No mandatory account is required for the current workflow.
+
+## Technology Stack
+
+| Layer | Technologies |
+|---|---|
+| Frontend | Next.js, TypeScript, Tailwind CSS |
+| Visualization | Recharts |
+| Backend | Python, FastAPI |
+| Data Processing | Pandas, NumPy, SciPy |
+| PDF Extraction | pdfplumber |
+| Testing | Pytest, Vitest |
+| Package Management | uv, npm |
+
+## Project Architecture
+
 ```text
-Quality Score =
-    Completeness (40 pts)       = 40 * (1 - missing_cells / total_cells)
-  + Uniqueness (25 pts)         = 25 * (1 - duplicate_rows / total_rows)
-  + Outlier Stability (20 pts)  = 20 * (1 - iqr_outlier_cells / numeric_cells)
-  + Formatting Hygiene (15 pts) = 15 * (1 - whitespace_dirty_cells / text_cells)
+DataPilot/
+├── apps/
+│   └── web/                 # Next.js frontend
+│
+├── services/
+│   └── api/                 # FastAPI backend
+│       └── app/
+│           ├── routes/
+│           ├── services/
+│           ├── schemas/
+│           └── main.py
+│
+├── README.md
+└── .env.example
 ```
 
-### Immutable Sessions & Reversible Cleaning (`dataset_store.py`, `cleaner.py`)
-- Original uploaded DataFrame (`v0`) is **never mutated**.
-- Supported operations: `remove_duplicates`, `fill_missing_numeric` (`mean`/`median`), `fill_missing_categorical` (`mode`/`custom`), `remove_columns` (blocks dropping all columns), `convert_dtype` (rejects unparseable values rather than silently coercing to `NaN`), and `trim_whitespace` (preserves `NaN`/`null`).
-- Endpoints: `GET /api/datasets/{id}`, `GET /profile`, `POST /clean/preview`, `POST /clean/apply`, `POST /undo`, `POST /reset`.
+## Running Locally
 
----
+### Prerequisites
 
-## Phase 3 Scope: Exploratory Data Analysis (EDA)
+- Python
+- uv
+- Node.js
+- npm
 
-### Modular EDA Engine (`services/api/app/services/eda.py`)
-- **Descriptive Statistics:** Mean, median, mode, standard deviation, variance, min, max, range, quartiles (`Q1`, `Q3`), IQR, skewness, and Fisher excess kurtosis (safely handling constant columns and small samples `n < 2`, `n < 3`, `n < 4`).
-- **Numerical Analysis:** Pearson (`r`) and Spearman (`ρ`) correlation matrices, distribution shape classification, NumPy histogram bins, and outlier diagnostics distinguishing statistical anomalies from potential domain/data errors.
-- **Categorical Analysis:** Value frequencies, category proportions, mode share, and cardinality analysis (`binary`, `low`, `medium`, `high`, `identifier_like`).
-- **Relationship Analysis:** GroupBy aggregations (`count`, `mean`, `median`, `std`, `min`, `max`) and categorical contingency/chi-square checks (strictly reporting statistical association, never causation).
-- **Endpoints:**
-  - `GET /api/datasets/{dataset_id}/eda?version=...` — Full EDA report for the active or selected snapshot version
-  - `GET /api/datasets/{dataset_id}/eda/groupby?group_by=...&metric=...&version=...` — Interactive GroupBy aggregation
-
-### Explore Insights Page (`/eda`) — Phase 4 Three-Level Experience
-- **Level 1 — Executive Summary (Default):** Displays plain-English dataset overview, conservative domain classification (`Sales`, `Customer`, `Financial`, or `General Tabular` based strictly on present columns), 3–4 verified headline metrics, 3–5 plain-English key findings with optional collapsible technical explanations, data quality observations, trends/patterns, and suggested next steps.
-- **Level 2 — Explore:** Collapsible interactive Recharts distributions, GroupBy comparisons, and relationship explorer.
-- **Level 3 — Advanced (Hidden by default):** Collapsible statistical summary table, distribution bins & IQR/Z-score diagnostics, Pearson/Spearman correlation matrix tabs, and categorical cardinality analysis.
-- **Optional AI Layer (`services/api/app/services/ai_narrator.py`):** Translates already-verified Python findings into clearer prose when `AI_SUMMARY_ENABLED=true` and `AI_API_KEY` is set; automatically falls back to deterministic Python summaries on missing config or service errors, and never calculates or invents metrics.
-
----
-
-## Running Locally on Windows (PowerShell)
-
-### 1. Start the FastAPI Backend (`services/api`)
+### 1. Start the Backend
 
 ```powershell
 cd services\api
+
 uv venv .venv
 uv pip install -e ".[dev]"
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8001
 ```
 
-### 2. Start the Next.js Frontend (`apps/web`)
+### 2. Start the Frontend
+
+Open another terminal:
 
 ```powershell
 cd apps\web
+
 npm install
-npm run dev
+npm run dev -- --port 3001
 ```
 
-Open `http://localhost:3000` in your browser (`/quality` and `/eda` are linked from the navigation bar and upload results).
+Open:
 
----
+http://localhost:3001
+
+Backend health check:
+
+http://127.0.0.1:8001/health
 
 ## Running Tests
 
-### Backend Tests (`pytest`)
+### Backend
+
 ```powershell
 cd services\api
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 
-### Frontend Typecheck, Tests, and Build
+### Frontend
+
 ```powershell
 cd apps\web
+
 npm run typecheck
 npm test
 npm run build
 ```
+
+## Engineering Principles
+
+- Deterministic calculations wherever correctness matters.
+- No silent data transformations.
+- Preview before applying destructive operations.
+- Immutable original dataset snapshots.
+- Transparent cleaning and statistical comparisons.
+- Graceful handling of invalid or unsupported inputs.
+- AI-generated explanations grounded in verified calculations.
+
+## Project Status
+
+DataPilot is an actively developed portfolio project.
+
+Current development includes CSV/PDF ingestion, reversible cleaning, profiling, EDA, reproducible cleaning recipes, statistical drift analysis, and flagged-row inspection.
+
+Future development will explore reusable data contracts, schema drift monitoring, and recurring dataset validation.
+
+---
+
+**Built to make data cleaning more transparent, repeatable, and trustworthy.**
