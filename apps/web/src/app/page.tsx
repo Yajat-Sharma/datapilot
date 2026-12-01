@@ -18,6 +18,7 @@ import {
   uploadPdfFile,
 } from "@/lib/api";
 import { saveRecentAnalysis } from "@/lib/recentAnalyses";
+import { createSampleCsvFile } from "@/lib/sampleData";
 
 const DEFAULT_MAX_UPLOAD_MB = 10;
 
@@ -79,6 +80,12 @@ export default function HomePage() {
     }
     setIntakeError(null);
     setSelectedFile(file);
+  };
+
+  const handleTrySample = () => {
+    setIsProcessing(false);
+    setProcessingError(null);
+    handleSelectFile(createSampleCsvFile());
   };
 
   const runAnalysisPipeline = async () => {
@@ -153,7 +160,12 @@ export default function HomePage() {
         Skip to content
       </a>
 
-      <Navbar apiHealth={apiHealth} maxUploadMb={maxUploadMb} variant="minimal" />
+      <Navbar
+        apiHealth={apiHealth}
+        maxUploadMb={maxUploadMb}
+        variant="minimal"
+        onTrySample={handleTrySample}
+      />
 
       <main className="mx-auto flex min-h-[calc(100dvh-4rem)] max-w-5xl flex-col justify-center px-5 py-12 sm:py-16">
         {!isProcessing || !selectedFile ? (
@@ -164,6 +176,7 @@ export default function HomePage() {
             onSelectFile={handleSelectFile}
             onClearError={() => setIntakeError(null)}
             onAnalyze={runAnalysisPipeline}
+            onTrySample={handleTrySample}
           />
         ) : (
           <ProcessingExperience

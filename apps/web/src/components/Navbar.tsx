@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Layers, Menu } from "lucide-react";
+import { Layers, Menu, Sparkles } from "lucide-react";
 
 export type ApiHealthState = "checking" | "online" | "offline";
 
@@ -12,6 +12,7 @@ interface NavbarProps {
   maxUploadMb: number;
   variant?: "minimal" | "workspace";
   activeDatasetId?: string | null;
+  onTrySample?: () => void;
 }
 
 export function Navbar({
@@ -19,6 +20,7 @@ export function Navbar({
   maxUploadMb,
   variant = "workspace",
   activeDatasetId,
+  onTrySample,
 }: NavbarProps) {
   const pathname = usePathname() || "/";
   const headerRef = useRef<HTMLElement>(null);
@@ -177,7 +179,18 @@ export function Navbar({
         </Link>
 
         <div className="flex items-center gap-3">
-          {variant === "minimal" ? null : (
+          {variant === "minimal" ? (
+            onTrySample ? (
+              <button
+                type="button"
+                onClick={onTrySample}
+                className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-3.5 py-1.5 text-xs font-medium text-[#1d1d1f] shadow-2xs transition hover:border-[#0071e3]/40 hover:text-[#0071e3]"
+              >
+                <Sparkles className="size-3.5 text-[#0071e3]" aria-hidden="true" />
+                <span>Try Sample CSV</span>
+              </button>
+            ) : null
+          ) : (
             <>
               <span
                 className="hidden items-center gap-1.5 rounded-full border border-black/8 bg-white px-2.5 py-1 text-xs font-medium text-[#6e6e73] sm:inline-flex"

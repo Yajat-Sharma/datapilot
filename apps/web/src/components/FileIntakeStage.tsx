@@ -78,6 +78,7 @@ interface FileIntakeStageProps {
   onSelectFile: (file: File | null) => void;
   onClearError: () => void;
   onAnalyze: () => void;
+  onTrySample?: () => void;
 }
 
 export function FileIntakeStage({
@@ -87,6 +88,7 @@ export function FileIntakeStage({
   onSelectFile,
   onClearError,
   onAnalyze,
+  onTrySample,
 }: FileIntakeStageProps) {
   const inputId = useId();
   const hintId = useId();
@@ -221,6 +223,16 @@ export function FileIntakeStage({
               </span>
               <span>Browse files</span>
             </button>
+
+            {onTrySample && (
+              <button
+                type="button"
+                onClick={onTrySample}
+                className="mt-3 text-xs font-medium text-[#0071e3] transition hover:underline"
+              >
+                Or try with a sample sales CSV
+              </button>
+            )}
           </div>
         ) : (
           <div
