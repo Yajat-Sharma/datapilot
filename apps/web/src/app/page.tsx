@@ -160,12 +160,7 @@ export default function HomePage() {
         Skip to content
       </a>
 
-      <Navbar
-        apiHealth={apiHealth}
-        maxUploadMb={maxUploadMb}
-        variant="minimal"
-        onTrySample={handleTrySample}
-      />
+      <Navbar apiHealth={apiHealth} maxUploadMb={maxUploadMb} variant="minimal" />
 
       <main className="mx-auto flex min-h-[calc(100dvh-4rem)] max-w-5xl flex-col justify-center px-5 py-12 sm:py-16">
         {!isProcessing || !selectedFile ? (
