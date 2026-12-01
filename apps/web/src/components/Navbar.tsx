@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Layers, Menu } from "lucide-react";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 export type ApiHealthState = "checking" | "online" | "offline";
 
@@ -177,8 +178,11 @@ export function Navbar({
         </Link>
 
         <div className="flex items-center gap-3">
-          {variant === "minimal" ? null : (
+          {variant === "minimal" ? (
+            <ThemeToggle />
+          ) : (
             <>
+              <ThemeToggle />
               <span
                 className="hidden items-center gap-1.5 rounded-full border border-black/8 bg-white px-2.5 py-1 text-xs font-medium text-[#6e6e73] sm:inline-flex"
                 aria-label={`Backend API status: ${apiHealth}`}

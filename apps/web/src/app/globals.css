@@ -1,20 +1,66 @@
 @import "tailwindcss";
 
 :root {
-  --bg-canvas: #f5f5f7;
-  --bg-surface: #ffffff;
-  --bg-subtle: #fbfbfd;
-  --ink-primary: #1d1d1f;
-  --ink-secondary: #6e6e73;
+  color-scheme: light dark;
+
+  --bg-canvas-light: #f5f5f7;
+  --bg-canvas-dark: #0b0b0d;
+  --bg-surface-light: #ffffff;
+  --bg-surface-dark: #161618;
+  --bg-subtle-light: #fbfbfd;
+  --bg-subtle-dark: #1f1f23;
+  --ink-primary-light: #1d1d1f;
+  --ink-primary-dark: #f5f5f7;
+  --ink-secondary-light: #6e6e73;
+  --ink-secondary-dark: #a1a1a6;
+  --header-bg-light: rgba(251, 251, 253, 0.82);
+  --header-bg-dark: rgba(22, 22, 24, 0.82);
+
+  --bg-canvas: var(--bg-canvas-light);
+  --bg-surface: var(--bg-surface-light);
+  --bg-subtle: var(--bg-subtle-light);
+  --ink-primary: var(--ink-primary-light);
+  --ink-secondary: var(--ink-secondary-light);
+  --header-bg: var(--header-bg-light);
   --accent: #0071e3;
   --accent-hover: #0077ed;
   --border-hairline: rgba(0, 0, 0, 0.08);
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.04);
+
+  @media (prefers-color-scheme: dark) {
+    --bg-canvas: var(--bg-canvas-dark);
+    --bg-surface: var(--bg-surface-dark);
+    --bg-subtle: var(--bg-subtle-dark);
+    --ink-primary: var(--ink-primary-dark);
+    --ink-secondary: var(--ink-secondary-dark);
+    --header-bg: var(--header-bg-dark);
+    --border-hairline: rgba(255, 255, 255, 0.1);
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
+
+  @supports (color: light-dark(white, black)) {
+    --bg-canvas: light-dark(var(--bg-canvas-light), var(--bg-canvas-dark));
+    --bg-surface: light-dark(var(--bg-surface-light), var(--bg-surface-dark));
+    --bg-subtle: light-dark(var(--bg-subtle-light), var(--bg-subtle-dark));
+    --ink-primary: light-dark(var(--ink-primary-light), var(--ink-primary-dark));
+    --ink-secondary: light-dark(var(--ink-secondary-light), var(--ink-secondary-dark));
+    --header-bg: light-dark(var(--header-bg-light), var(--header-bg-dark));
+    --border-hairline: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.1));
+    --shadow-card: 0 1px 2px light-dark(rgba(0, 0, 0, 0.04), rgba(0, 0, 0, 0.35)),
+      0 8px 24px light-dark(rgba(0, 0, 0, 0.04), rgba(0, 0, 0, 0.35));
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
 }
 
 html {
   scroll-behavior: smooth;
-  color-scheme: light;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -70,7 +116,7 @@ body {
   position: sticky;
   inset-block-start: 0;
   z-index: 40;
-  background: rgba(251, 251, 253, 0.82);
+  background: var(--header-bg);
   backdrop-filter: saturate(180%) blur(20px);
   border-block-end: 1px solid var(--border-hairline);
 }
@@ -555,5 +601,131 @@ progress.loading-spinner:indeterminate {
   to {
     --arc-start: 360deg;
     --arc-end: 368deg;
+  }
+}
+
+/* ── Theme Toggle branching (CSS-driven, zero JS FOUC) ───────────────── */
+.theme-toggle .theme-toggle-to-light {
+  display: none;
+}
+
+.theme-toggle .theme-toggle-to-dark {
+  display: inline-flex;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-toggle .theme-toggle-to-light {
+  display: inline-flex;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-toggle .theme-toggle-to-dark {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-toggle .theme-toggle-to-light {
+    display: inline-flex;
+  }
+
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-toggle .theme-toggle-to-dark {
+    display: none;
+  }
+}
+
+/* ── Dark mode surface & ink adaptation for Tailwind utility classes ──── */
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  & .bg-white {
+    background-color: var(--bg-surface);
+  }
+  & .bg-\[\#fbfbfd\],
+  & .bg-\[\#fbfbfd\]\/80 {
+    background-color: var(--bg-subtle);
+  }
+  & .bg-\[\#f5f5f7\],
+  & .bg-\[\#f5f5f7\]\/80 {
+    background-color: #26262b;
+  }
+  & .bg-\[\#f0f7ff\] {
+    background-color: rgba(0, 113, 227, 0.16);
+  }
+  & .text-\[\#1d1d1f\] {
+    color: var(--ink-primary);
+  }
+  & .text-\[\#424245\] {
+    color: #d1d1d6;
+  }
+  & .text-\[\#6e6e73\] {
+    color: var(--ink-secondary);
+  }
+  & .border-black\/6,
+  & .border-black\/8,
+  & .border-black\/10,
+  & .border-black\/12,
+  & .border-black\/15 {
+    border-color: var(--border-hairline);
+  }
+  & .hover\:bg-\[\#f5f5f7\]:hover {
+    background-color: #2c2c32;
+  }
+  & .csv-preview-table th {
+    background-color: #1f1f23;
+    color: var(--ink-secondary);
+    border-color: var(--border-hairline);
+  }
+  & .csv-preview-table td {
+    border-color: var(--border-hairline);
+    color: var(--ink-primary);
+  }
+  & .csv-preview-table tr:nth-child(even) td {
+    background-color: rgba(255, 255, 255, 0.02);
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) {
+    & .bg-white {
+      background-color: var(--bg-surface);
+    }
+    & .bg-\[\#fbfbfd\],
+    & .bg-\[\#fbfbfd\]\/80 {
+      background-color: var(--bg-subtle);
+    }
+    & .bg-\[\#f5f5f7\],
+    & .bg-\[\#f5f5f7\]\/80 {
+      background-color: #26262b;
+    }
+    & .bg-\[\#f0f7ff\] {
+      background-color: rgba(0, 113, 227, 0.16);
+    }
+    & .text-\[\#1d1d1f\] {
+      color: var(--ink-primary);
+    }
+    & .text-\[\#424245\] {
+      color: #d1d1d6;
+    }
+    & .text-\[\#6e6e73\] {
+      color: var(--ink-secondary);
+    }
+    & .border-black\/6,
+    & .border-black\/8,
+    & .border-black\/10,
+    & .border-black\/12,
+    & .border-black\/15 {
+      border-color: var(--border-hairline);
+    }
+    & .hover\:bg-\[\#f5f5f7\]:hover {
+      background-color: #2c2c32;
+    }
+    & .csv-preview-table th {
+      background-color: #1f1f23;
+      color: var(--ink-secondary);
+      border-color: var(--border-hairline);
+    }
+    & .csv-preview-table td {
+      border-color: var(--border-hairline);
+      color: var(--ink-primary);
+    }
+    & .csv-preview-table tr:nth-child(even) td {
+      background-color: rgba(255, 255, 255, 0.02);
+    }
   }
 }
