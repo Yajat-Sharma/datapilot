@@ -38,6 +38,9 @@ export function Navbar({
   const edaHref = activeDatasetId
     ? `/eda?datasetId=${encodeURIComponent(activeDatasetId)}`
     : "/eda";
+  const dashboardHref = activeDatasetId
+    ? `/dashboard?datasetId=${encodeURIComponent(activeDatasetId)}`
+    : "/dashboard";
 
   const navLinks = [
     { id: "upload", href: "/", label: "New File", match: (p: string) => p === "/" },
@@ -64,6 +67,12 @@ export function Navbar({
       href: edaHref,
       label: "Explore Insights",
       match: (p: string) => p.startsWith("/eda"),
+    },
+    {
+      id: "dashboard",
+      href: dashboardHref,
+      label: "Visual Dashboard",
+      match: (p: string) => p.startsWith("/dashboard"),
     },
   ];
 

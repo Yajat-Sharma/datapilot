@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import {
   ArrowRight,
+  BarChart3,
   ChevronDown,
   Compass,
   FileSpreadsheet,
@@ -21,7 +22,9 @@ interface ActionChoiceViewProps {
 }
 
 export function ActionChoiceView({ datasetState, pdfOnlyResult }: ActionChoiceViewProps) {
-  const [selectedOption, setSelectedOption] = useState<"clean" | "explore" | null>(null);
+  const [selectedOption, setSelectedOption] = useState<"clean" | "explore" | "dashboard" | null>(
+    null
+  );
   const [showPreview, setShowPreview] = useState(false);
 
   if (pdfOnlyResult && !pdfOnlyResult.has_tables) {
@@ -96,9 +99,10 @@ export function ActionChoiceView({ datasetState, pdfOnlyResult }: ActionChoiceVi
   const { stem, ext } = splitFilename(datasetState.filename);
   const qualityHref = `/quality?datasetId=${encodeURIComponent(datasetState.dataset_id)}`;
   const edaHref = `/eda?datasetId=${encodeURIComponent(datasetState.dataset_id)}`;
+  const dashboardHref = `/dashboard?datasetId=${encodeURIComponent(datasetState.dataset_id)}`;
 
   return (
-    <section className="mx-auto max-w-4xl space-y-8">
+    <section className="mx-auto max-w-5xl space-y-8">
       {/* Calm Dataset Summary Pill */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-black/8 bg-white px-5 py-3.5 shadow-2xs">
         <div className="flex min-w-0 items-center gap-3">
@@ -148,8 +152,8 @@ export function ActionChoiceView({ datasetState, pdfOnlyResult }: ActionChoiceVi
         </p>
       </div>
 
-      {/* Two Prominent Action Cards */}
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+      {/* Three Prominent Action Cards */}
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
         <Link
           href={qualityHref}
           onFocus={() => setSelectedOption("clean")}
@@ -218,6 +222,42 @@ export function ActionChoiceView({ datasetState, pdfOnlyResult }: ActionChoiceVi
 
           <div className="mt-7 flex items-center justify-between border-t border-black/6 pt-4 text-sm font-medium text-[#1d1d1f]">
             <span>Open statistical analysis</span>
+            <ArrowRight
+              className="size-4 transition-transform group-hover:translate-x-0.5"
+              aria-hidden="true"
+            />
+          </div>
+        </Link>
+
+        <Link
+          href={dashboardHref}
+          onFocus={() => setSelectedOption("dashboard")}
+          onMouseEnter={() => setSelectedOption("dashboard")}
+          className={`group flex flex-col justify-between rounded-3xl border bg-white p-7 shadow-[var(--shadow-card)] transition-all ${
+            selectedOption === "dashboard"
+              ? "border-[#0071e3] ring-1 ring-[#0071e3]/20"
+              : "border-black/8 hover:border-black/20"
+          }`}
+        >
+          <div>
+            <div className="inline-flex size-12 items-center justify-center rounded-2xl bg-[#f5f5f7] text-[#0071e3] transition-colors group-hover:bg-[#0071e3] group-hover:text-white">
+              <BarChart3 className="size-5" aria-hidden="true" />
+            </div>
+
+            <p className="mt-5 text-[11px] font-semibold uppercase tracking-wider text-[#6e6e73]">
+              Option C
+            </p>
+            <h2 className="mt-1 text-xl font-semibold tracking-tight text-[#1d1d1f]">
+              Graphs &amp; Insights Dashboard
+            </h2>
+            <p className="mt-2.5 text-sm leading-relaxed text-[#6e6e73]">
+              View a full visual dashboard of charts, category breakdowns, and key takeaways —
+              no complex tables.
+            </p>
+          </div>
+
+          <div className="mt-7 flex items-center justify-between border-t border-black/6 pt-4 text-sm font-medium text-[#0071e3]">
+            <span>Open visual dashboard</span>
             <ArrowRight
               className="size-4 transition-transform group-hover:translate-x-0.5"
               aria-hidden="true"

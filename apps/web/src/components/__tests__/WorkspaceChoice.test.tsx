@@ -59,9 +59,11 @@ describe("Screen 3 — Choose Your Action", () => {
 
     const cleanLink = screen.getByRole("link", { name: /Clean My Data/i });
     const exploreLink = screen.getByRole("link", { name: /Explore Insights/i });
+    const dashboardLink = screen.getByRole("link", { name: /Graphs & Insights Dashboard/i });
 
     expect(cleanLink).toHaveAttribute("href", "/quality?datasetId=ds-choice-1");
     expect(exploreLink).toHaveAttribute("href", "/eda?datasetId=ds-choice-1");
+    expect(dashboardLink).toHaveAttribute("href", "/dashboard?datasetId=ds-choice-1");
 
     // Expandable 10-row preview preserves Phase 1 inspection without cluttering Screen 3
     fireEvent.click(screen.getByRole("button", { name: /Preview rows/i }));
