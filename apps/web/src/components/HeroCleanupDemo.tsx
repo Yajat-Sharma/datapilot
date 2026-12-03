@@ -17,6 +17,14 @@ interface DemoRow {
 
 const COLUMNS = ["Customer", "City", "Revenue"] as const;
 
+// Revenue by city in the cleaned table: the kind of answer the explore step gives.
+const REVENUE_BY_CITY = [
+  { city: "Paris", revenue: 1200 },
+  { city: "Tokyo", revenue: 1030 },
+  { city: "Lisbon", revenue: 860 },
+];
+const MAX_REVENUE = Math.max(...REVENUE_BY_CITY.map((d) => d.revenue));
+
 // Only fixes the cleaning step really performs: trim whitespace, standardize text case,
 // remove duplicates and fill a missing number with the column median.
 const ROWS: DemoRow[] = [
@@ -233,11 +241,50 @@ export function HeroCleanupDemo() {
             </>
           )}
         </p>
+
+        <div
+          className={`grid transition-[grid-template-rows,opacity] duration-500 ease-out motion-reduce:transition-none ${
+            isAfter ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+          }`}
+          style={{ transitionDelay: isAfter ? "900ms" : "0ms" }}
+          aria-hidden={!isAfter}
+        >
+          <div className="min-h-0 overflow-hidden">
+            <div className="border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-4 py-3.5">
+              <p className="text-xs font-medium text-[var(--ink-primary)]">
+                Paris brings in the most revenue
+              </p>
+              <ul className="mt-2.5 space-y-1.5" aria-label="Revenue by city">
+                {REVENUE_BY_CITY.map((d, i) => (
+                  <li
+                    key={d.city}
+                    className="grid grid-cols-[3.25rem_1fr_2.5rem] items-center gap-2 text-[11px] tabular-nums text-[var(--ink-secondary)]"
+                  >
+                    <span>{d.city}</span>
+                    <span className="h-2 overflow-hidden rounded-full bg-[var(--border-hairline)]">
+                      <span
+                        className={`block h-full origin-left rounded-full transition-transform duration-500 ease-out motion-reduce:transition-none ${
+                          i === 0 ? "bg-[#0071e3]" : "bg-[#0071e3]/45"
+                        }`}
+                        style={{
+                          width: `${(d.revenue / MAX_REVENUE) * 100}%`,
+                          transform: isAfter ? "scaleX(1)" : "scaleX(0)",
+                          transitionDelay: isAfter ? `${1100 + i * 90}ms` : "0ms",
+                        }}
+                      />
+                    </span>
+                    <span className="text-right">{d.revenue.toLocaleString()}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
       </div>
 
-      <figcaption className="mt-3 text-center text-xs text-[var(--ink-tertiary)]">
-        An example of the cleaning step: spaces trimmed, text case fixed, a blank filled with the
-        median, duplicates removed.
+      <figcaption className="mt-3 text-center text-xs text-pretty text-[var(--ink-tertiary)]">
+        An example. You choose the fixes (trim spaces, fix text case, fill blanks, remove
+        duplicates), then explore what the clean data shows.
       </figcaption>
     </figure>
   );
