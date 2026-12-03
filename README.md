@@ -1,227 +1,148 @@
+<div align="center">
+
 # DataPilot
 
-**Turn messy datasets into reliable, reusable data workflows.**
+**Turn a messy spreadsheet into clean data and clear answers.**
 
-DataPilot is a data quality, cleaning, and exploratory data analysis platform built to make working with real-world datasets more transparent, reproducible, and reliable.
+Upload a CSV, or a PDF with tables. DataPilot finds the problems, lets you fix them with a preview and an undo button, and shows you what the numbers say.
 
-Instead of simply cleaning a CSV once, DataPilot helps users understand data quality issues, preview transformations, detect statistical changes, reuse cleaning workflows, and explore meaningful insights.
+[**Try it live →**](https://datapilot-huog.vercel.app/)
 
-## Why DataPilot?
+![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-Python_3.11+-009688?logo=fastapi&logoColor=white)
+![pandas](https://img.shields.io/badge/pandas-2-150458?logo=pandas&logoColor=white)
 
-Traditional spreadsheet workflows and one-off AI prompts can help analyze data, but recurring data work needs more:
+<img src="docs/screenshots/home.png" alt="DataPilot home page: upload a CSV or PDF, with an example table being cleaned" width="900" />
 
-- Reproducible cleaning workflows.
-- Transparent before-and-after comparisons.
-- Statistical distortion detection.
-- Exact identification of problematic rows.
-- Reusable validation and analysis processes.
+</div>
 
-DataPilot brings these capabilities together in one workspace.
+> **First visit may take ~30 seconds.** The backend runs on Render's free tier and sleeps when idle. After it wakes up, everything is fast.
 
-## Core Features
+---
 
-### 1. Data Profiling & Quality Assessment
+## What it does
 
-- Missing-value detection and analysis.
-- Duplicate-row identification.
-- Automatic column-type inference.
-- Numeric distribution statistics.
-- IQR-based outlier detection.
-- Whitespace and formatting issue detection.
-- Deterministic cleaning recommendations.
-
-### 2. Reversible Data Cleaning
-
-- Remove duplicate rows.
-- Handle missing numeric and categorical values.
-- Convert column data types safely.
-- Remove unnecessary columns.
-- Trim whitespace.
-- Preview changes before applying them.
-- Undo transformations and restore previous snapshots.
-
-The original uploaded dataset remains immutable.
-
-### 3. Reproducible Cleaning Recipes
-
-Turn cleaning operations into reusable assets.
-
-- Generate standalone Pandas Python scripts.
-- Export cleaning recipes as JSON.
-- Save recipes in browser storage.
-- Queue saved recipes for future datasets with matching columns.
-- Replay transformations consistently.
-
-### 4. Statistical Distortion Guard
-
-Cleaning data should not silently change the meaning of your analysis.
-
-DataPilot compares important numeric statistics before and after transformations:
-
-- Mean shift.
-- Median shift.
-- Standard deviation shift.
-- Impact classification: minimal, moderate, or high.
-
-Users can review these changes before committing cleaning operations.
-
-### 5. Case-Collision Detection
-
-Automatically identify categorical values that differ only in letter casing.
-
-For example:
-
-- `Pro Plan`
-- `pro plan`
-- `PRO PLAN`
-
-DataPilot can recommend standardization using lowercase, uppercase, or title case.
-
-### 6. Exact Flagged-Row Inspector
-
-Inspect problematic records with:
-
-- Exact CSV row numbers.
-- Flagging reasons.
-- Offending values.
-- Relevant row context.
-
-Currently supports duplicate and IQR-outlier inspection.
-
-### 7. Exploratory Data Analysis
-
-- Descriptive statistics.
-- Pearson and Spearman correlations.
-- Distribution analysis.
-- Categorical frequency analysis.
-- Grouped comparisons.
-- Interactive visualizations.
-- Plain-English executive summaries.
-- Optional AI-assisted explanations based on verified Python calculations.
-
-AI is used to explain results, not invent or calculate metrics.
-
-## Product Experience
-
-DataPilot follows a simple workflow:
-
-1. Upload a CSV or supported PDF.
-2. Inspect the dataset.
-3. Choose to clean data or explore insights.
-4. Preview and approve cleaning operations.
-5. Export cleaned data or reusable recipes.
-
-No mandatory account is required for the current workflow.
-
-## Technology Stack
-
-| Layer | Technologies |
+| | |
 |---|---|
-| Frontend | Next.js, TypeScript, Tailwind CSS |
-| Visualization | Recharts |
-| Backend | Python, FastAPI |
-| Data Processing | Pandas, NumPy, SciPy |
-| PDF Extraction | pdfplumber |
-| Testing | Pytest, Vitest |
-| Package Management | uv, npm |
+| **Find the problems** | Missing values, duplicate rows, outliers, stray spaces and `Pro Plan` vs `pro plan` style mix-ups, with a quality score out of 100. |
+| **Fix them safely** | One-click fixes you can preview first. Every change can be undone, and your original file is never touched. |
+| **Check nothing got distorted** | Before you apply a fix, see how it shifts the mean, median and spread, so cleaning doesn't quietly change your results. |
+| **Understand your data** | Plain-English findings, correlations, distributions and a visual dashboard. |
+| **Reuse your work** | Export the cleaned CSV, a Python (pandas) script that repeats your steps, or reusable data-quality rules for next month's file. |
 
-## Project Architecture
+No account, no setup. Uploads are kept in memory for a limited time and can be deleted with one click.
 
-```text
-DataPilot/
-├── apps/
-│   └── web/                 # Next.js frontend
-│
-├── services/
-│   └── api/                 # FastAPI backend
-│       └── app/
-│           ├── routes/
-│           ├── services/
-│           ├── schemas/
-│           └── main.py
-│
-├── README.md
-└── .env.example
-```
+## How it works
 
-## Running Locally
+1. **Upload** a CSV, or a PDF with tables (up to 10 MB). No file handy? Use **Try a sample file**.
+2. **Choose** what you want: clean the data, explore it, or open the dashboard.
+3. **Preview** each fix and apply the ones you want.
+4. **Export** the clean file, a report or a reusable recipe.
 
-### Prerequisites
+## Screenshots
 
-- Python
-- uv
-- Node.js
-- npm
+| Pick a workflow | Clean with a preview |
+|---|---|
+| <img src="docs/screenshots/workspace.png" alt="Workspace: choose to clean, explore or open the dashboard" /> | <img src="docs/screenshots/quality.png" alt="Clean My Data: quality score of 95.1 and suggested fixes" /> |
+| **Plain-English insights** | **Visual dashboard** |
+| <img src="docs/screenshots/eda.png" alt="Explore Insights: executive summary and key findings" /> | <img src="docs/screenshots/dashboard.png" alt="Visual dashboard: totals and key insights" /> |
 
-### 1. Start the Backend
+## Performance
+
+Google Lighthouse on the live home page (December 2026):
+
+| | Performance | Accessibility | Best Practices | SEO |
+|---|:---:|:---:|:---:|:---:|
+| Desktop | 100 | 96 | 96 | 100 |
+| Mobile | 90 | 96 | 96 | 100 |
+
+## Built with
+
+| Part | Tools |
+|---|---|
+| Frontend | Next.js, React, TypeScript, Tailwind CSS, Recharts |
+| Backend | Python, FastAPI, pandas, NumPy, SciPy, pdfplumber |
+| Testing | Vitest, Testing Library, pytest |
+| Hosting | Vercel (frontend), Render (backend) |
+
+AI is never used to calculate numbers. Every statistic comes from tested Python code; optional AI only rewords the summary.
+
+---
+
+<details>
+<summary><b>Run it on your computer</b></summary>
+
+You need Python 3.11+, [uv](https://docs.astral.sh/uv/), Node.js and npm.
+
+**1. Start the backend** (port 8000)
 
 ```powershell
 cd services\api
-
 uv venv .venv
 uv pip install -e ".[dev]"
-
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-The defaults in the root `.env.example` (port 8000, CORS for `http://localhost:3000`) match these commands. Uploaded datasets are held in memory only: they expire after `DATASET_SESSION_TTL_MINUTES` idle minutes (default 240), at most `MAX_DATASET_SESSIONS` (default 20) are kept, and the workspace's *Remove this file* button deletes one immediately.
-
-### 2. Start the Frontend
-
-Open another terminal:
+**2. Start the frontend** (port 3000), in a second terminal
 
 ```powershell
 cd apps\web
-
 npm install
 npm run dev
 ```
 
-Open:
+Open http://localhost:3000. The backend health check is at http://127.0.0.1:8000/health.
 
-http://localhost:3000
+Settings live in `.env.example`: copy it to `services/api/.env` and `apps/web/.env.local`. The defaults already match the commands above.
 
-Backend health check:
+</details>
 
-http://127.0.0.1:8000/health
+<details>
+<summary><b>Deploy it</b></summary>
 
-## Running Tests
+- **Backend on Render:** a Python web service with root directory `services/api`, build command `pip install .` and start command `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. Set `CORS_ORIGINS` to your frontend's URL.
+- **Frontend on Vercel:** root directory `apps/web`. Set `NEXT_PUBLIC_API_URL` to your Render URL.
 
-### Backend
+</details>
+
+<details>
+<summary><b>Run the tests</b></summary>
 
 ```powershell
 cd services\api
-.\.venv\Scripts\python.exe -m pytest -v
+.\.venv\Scripts\python.exe -m pytest
 ```
-
-### Frontend
 
 ```powershell
 cd apps\web
-
 npm run typecheck
 npm test
-npm run build
 ```
 
-## Engineering Principles
+</details>
 
-- Deterministic calculations wherever correctness matters.
-- No silent data transformations.
-- Preview before applying destructive operations.
-- Immutable original dataset snapshots.
-- Transparent cleaning and statistical comparisons.
-- Graceful handling of invalid or unsupported inputs.
-- AI-generated explanations grounded in verified calculations.
+<details>
+<summary><b>Project structure</b></summary>
 
-## Project Status
+```text
+apps/web/              Next.js frontend
+  src/app/             Pages: home, workspace, quality, checks, eda, dashboard
+  src/components/      UI components
+  src/lib/             API client and browser storage helpers
+services/api/          FastAPI backend
+  app/api/routes/      HTTP endpoints
+  app/services/        Profiling, cleaning, EDA, recipes, data contracts
+  tests/               pytest suite
+docs/screenshots/      Images used in this README
+```
 
-DataPilot is an actively developed portfolio project.
-
-Current development includes CSV/PDF ingestion, reversible cleaning, profiling, EDA, reproducible cleaning recipes, statistical drift analysis, and flagged-row inspection.
-
-Future development will explore reusable data contracts, schema drift monitoring, and recurring dataset validation.
+</details>
 
 ---
 
-**Built to make data cleaning more transparent, repeatable, and trustworthy.**
+<div align="center">
+
+Built by [Yajat Sharma](https://github.com/Yajat-Sharma). If DataPilot helped you, a ⭐ on the repo is appreciated.
+
+</div>

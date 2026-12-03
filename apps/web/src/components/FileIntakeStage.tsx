@@ -203,6 +203,7 @@ export function FileIntakeStage({
           id={inputId}
           type="file"
           accept=".csv,.pdf,text/csv,application/pdf"
+          aria-label="Upload a CSV or PDF file"
           onChange={handleInputChange}
           className="visually-hidden"
         />
