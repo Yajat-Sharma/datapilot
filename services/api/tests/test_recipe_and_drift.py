@@ -28,7 +28,7 @@ def test_case_collisions_flagged_rows_drift_guard_and_reproducible_recipe() -> N
     product_col = next(c for c in prof["columns"] if c["name"] == "product")
     assert product_col["case_collision_count"] == 1
     assert any(r["operation_type"] == "standardize_text_case" for r in prof["recommendations"])
-    assert any(row["column"] == "amount" and row["value"] == "2500.0" for row in prof["flagged_rows"])
+    assert any(row["column"] == "amount" and row["value"] == "2500" for row in prof["flagged_rows"])
 
     # 2. Preview shows statistical distortion guard when filling missing numeric with mean (skewed by 2500!)
     preview = client.post(
@@ -60,7 +60,7 @@ def test_case_collisions_flagged_rows_drift_guard_and_reproducible_recipe() -> N
     assert recipe["current_version"] == 1
     assert len(recipe["operations"]) == 2
     assert "def clean_dataset(df: pd.DataFrame)" in recipe["python_script"]
-    assert "v.title()" in recipe["python_script"]
+    assert "standardize_text_case(cleaned['product'], 'title')" in recipe["python_script"]
 
     # 4. Replay the exact recipe on a brand-new February CSV!
     feb_csv = b"order_id,product,amount\n10,pro plan,\n11,Starter,80\n"

@@ -72,25 +72,30 @@ export async function fetchHealth(signal?: AbortSignal): Promise<HealthResponse>
   return parseApiResponse<HealthResponse>(response, "Backend health check failed");
 }
 
-export async function uploadCsvFile(file: File): Promise<UploadPreviewResponse> {
+export async function uploadCsvFile(
+  file: File,
+  signal?: AbortSignal
+): Promise<UploadPreviewResponse> {
   const formData = new FormData();
   formData.append("file", file);
 
   const response = await safeFetch(`${API_BASE_URL}/api/upload`, {
     method: "POST",
     body: formData,
+    signal,
   });
 
   return parseApiResponse<UploadPreviewResponse>(response, "Upload failed");
 }
 
-export async function uploadPdfFile(file: File): Promise<PdfUploadResponse> {
+export async function uploadPdfFile(file: File, signal?: AbortSignal): Promise<PdfUploadResponse> {
   const formData = new FormData();
   formData.append("file", file);
 
   const response = await safeFetch(`${API_BASE_URL}/api/upload/pdf`, {
     method: "POST",
     body: formData,
+    signal,
   });
 
   return parseApiResponse<PdfUploadResponse>(response, "PDF extraction failed");
@@ -170,6 +175,7 @@ export async function applyCleaning(
       body: JSON.stringify({ operations }),
     }
   );
+  invalidateEdaCache(datasetId);
   return parseApiResponse<CleaningResponse>(response, "Failed to apply cleaning changes");
 }
 
@@ -181,6 +187,7 @@ export async function undoCleaning(datasetId: string): Promise<CleaningResponse>
       headers: { Accept: "application/json" },
     }
   );
+  invalidateEdaCache(datasetId);
   return parseApiResponse<CleaningResponse>(response, "Failed to undo cleaning step");
 }
 
@@ -192,12 +199,21 @@ export async function resetDataset(datasetId: string): Promise<CleaningResponse>
       headers: { Accept: "application/json" },
     }
   );
+  invalidateEdaCache(datasetId);
   return parseApiResponse<CleaningResponse>(response, "Failed to reset dataset");
 }
 
-// Client-side EDA cache – skips refetch on same-session navigation (2 min TTL)
+// Client-side EDA cache – skips refetch on same-session navigation (2 min TTL).
+// Version numbers are reused after undo, so any mutation must drop every cached
+// report for that dataset (including "latest"), or Explore shows stale analysis.
 const _edaClientCache = new Map<string, { report: EdaReportResponse; ts: number }>();
 const _EDA_CLIENT_TTL_MS = 2 * 60 * 1000;
+
+export function invalidateEdaCache(datasetId: string): void {
+  for (const key of Array.from(_edaClientCache.keys())) {
+    if (key.startsWith(`${datasetId}:`)) _edaClientCache.delete(key);
+  }
+}
 
 export async function fetchDatasetEda(
   datasetId: string,
@@ -214,6 +230,7 @@ export async function fetchDatasetEda(
     {
       method: "GET",
       signal,
+      cache: "no-store",
       headers: { Accept: "application/json" },
     }
   );
@@ -244,11 +261,42 @@ export async function fetchDatasetGroupBy(
   return parseApiResponse<GroupByResult>(response, "Failed to compute GroupBy aggregation");
 }
 
+// Contracts are scoped per browser workspace until accounts exist: each browser keeps a random
+// id and sends it with every contract request, so the server only shows this browser's contracts.
+const WORKSPACE_ID_STORAGE_KEY = "datapilot_workspace_id_v1";
+
+function contractWorkspaceHeader(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  try {
+    let id = window.localStorage.getItem(WORKSPACE_ID_STORAGE_KEY);
+    if (!id || !/^[A-Za-z0-9_-]{8,64}$/.test(id)) {
+      id =
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID().replace(/-/g, "")
+          : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+      window.localStorage.setItem(WORKSPACE_ID_STORAGE_KEY, id);
+    }
+    return { "X-DataPilot-Client": id };
+  } catch {
+    return {};
+  }
+}
+
+export async function deleteDataset(datasetId: string): Promise<void> {
+  const response = await safeFetch(`${API_BASE_URL}/api/datasets/${encodeURIComponent(datasetId)}`, {
+    method: "DELETE",
+  });
+  invalidateEdaCache(datasetId);
+  if (!response.ok && response.status !== 404) {
+    await parseApiResponse<unknown>(response, "Failed to delete dataset");
+  }
+}
+
 export async function listContracts(signal?: AbortSignal): Promise<DataContract[]> {
   const response = await safeFetch(`${API_BASE_URL}/api/contracts`, {
     method: "GET",
     signal,
-    headers: { Accept: "application/json" },
+    headers: { ...contractWorkspaceHeader(), Accept: "application/json" },
   });
   const parsed = await parseApiResponse<{ contracts: DataContract[] }>(
     response,
@@ -260,7 +308,7 @@ export async function listContracts(signal?: AbortSignal): Promise<DataContract[
 export async function createContract(payload: DataContractBase): Promise<DataContract> {
   const response = await safeFetch(`${API_BASE_URL}/api/contracts`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    headers: { ...contractWorkspaceHeader(), "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify(payload),
   });
   return parseApiResponse<DataContract>(response, "Failed to create data contract");
@@ -274,7 +322,7 @@ export async function generateContractFromDataset(
     `${API_BASE_URL}/api/contracts/from-dataset/${encodeURIComponent(datasetId)}`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      headers: { ...contractWorkspaceHeader(), "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(options ?? {}),
     }
   );
@@ -287,7 +335,7 @@ export async function updateContract(
 ): Promise<DataContract> {
   const response = await safeFetch(`${API_BASE_URL}/api/contracts/${encodeURIComponent(contractId)}`, {
     method: "PUT",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    headers: { ...contractWorkspaceHeader(), "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify(payload),
   });
   return parseApiResponse<DataContract>(response, "Failed to update data contract");
@@ -296,7 +344,7 @@ export async function updateContract(
 export async function deleteContract(contractId: string): Promise<void> {
   const response = await safeFetch(`${API_BASE_URL}/api/contracts/${encodeURIComponent(contractId)}`, {
     method: "DELETE",
-    headers: { Accept: "application/json" },
+    headers: { ...contractWorkspaceHeader(), Accept: "application/json" },
   });
   await parseApiResponse<{ status: string }>(response, "Failed to delete data contract");
 }
@@ -306,7 +354,7 @@ export async function exportContractBundle(contractId: string): Promise<Contract
     `${API_BASE_URL}/api/contracts/${encodeURIComponent(contractId)}/export`,
     {
       method: "GET",
-      headers: { Accept: "application/json" },
+      headers: { ...contractWorkspaceHeader(), Accept: "application/json" },
     }
   );
   return parseApiResponse<ContractExportBundle>(response, "Failed to export data contract");
@@ -317,7 +365,7 @@ export async function importContractBundle(
 ): Promise<DataContract> {
   const response = await safeFetch(`${API_BASE_URL}/api/contracts/import`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    headers: { ...contractWorkspaceHeader(), "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify(bundleOrContract),
   });
   return parseApiResponse<DataContract>(response, "Invalid data contract JSON");
@@ -332,7 +380,7 @@ export async function validateDatasetWithContract(
     `${API_BASE_URL}/api/contracts/${encodeURIComponent(contractId)}/validate/${encodeURIComponent(datasetId)}`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      headers: { ...contractWorkspaceHeader(), "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(typeof version === "number" ? { version } : {}),
     }
   );
@@ -348,7 +396,7 @@ export async function listContractRuns(
     {
       method: "GET",
       signal,
-      headers: { Accept: "application/json" },
+      headers: { ...contractWorkspaceHeader(), Accept: "application/json" },
     }
   );
   const parsed = await parseApiResponse<{ runs: ContractRunRecord[] }>(

@@ -6,12 +6,14 @@ from uuid import uuid4
 
 import pandas as pd
 from fastapi import UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 
 from app.core.config import Settings
 from app.core.exceptions import CSVValidationError
 from app.schemas.upload import UploadPreviewResponse
 from app.services.dataset_store import get_dataset_store
 from app.services.serializers import dataframe_to_preview_rows
+from app.services.type_inference import detect_text_encoding, read_csv_lossless
 
 CHUNK_SIZE_BYTES = 64 * 1024  # Read uploads in 64 KB chunks to cap memory usage.
 
@@ -57,25 +59,25 @@ def _validate_content_type(content_type: str | None) -> None:
 
 
 def _detect_encoding(file_path: Path) -> str:
-    """Detect whether the temp CSV file is UTF-8 (with optional BOM) or Windows cp1252."""
-    sample = file_path.read_bytes()[:65536]
-    if not sample.strip():
+    """Detect the encoding from the whole file (UTF-8 with optional BOM, else Windows-1252).
+
+    Decoding only a prefix can split a multi-byte UTF-8 character at the cut and wrongly
+    fall back to cp1252, silently garbling every non-ASCII character in the file.
+    """
+    raw = file_path.read_bytes()
+    if not raw.strip():
         raise CSVValidationError(
             "The uploaded CSV file is empty or contains only whitespace.",
             status_code=status.HTTP_400_BAD_REQUEST,
         )
 
-    for encoding in ("utf-8-sig", "cp1252"):
-        try:
-            sample.decode(encoding)
-            return encoding
-        except UnicodeDecodeError:
-            continue
-
-    raise CSVValidationError(
-        "Unable to decode file text. Save the CSV as UTF-8 and try again.",
-        status_code=status.HTTP_400_BAD_REQUEST,
-    )
+    try:
+        return detect_text_encoding(raw)
+    except UnicodeDecodeError as exc:
+        raise CSVValidationError(
+            "Unable to decode file text. Save the CSV as UTF-8 and try again.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        ) from exc
 
 
 async def _write_temp_csv(upload_file: UploadFile, temp_path: Path, max_bytes: int) -> int:
@@ -119,12 +121,7 @@ def _parse_csv_and_store(
     encoding = _detect_encoding(temp_path)
 
     try:
-        df = pd.read_csv(
-            temp_path,
-            encoding=encoding,
-            on_bad_lines="error",
-            skip_blank_lines=True,
-        )
+        df = read_csv_lossless(str(temp_path), encoding=encoding)
     except pd.errors.EmptyDataError as exc:
         raise CSVValidationError(
             "The uploaded CSV file contains no columns or readable data.",
@@ -143,7 +140,6 @@ def _parse_csv_and_store(
         )
 
     columns = [str(col) for col in df.columns.tolist()]
-    df.columns = columns
 
     session = get_dataset_store().create_session(
         filename=filename,
@@ -176,7 +172,8 @@ async def process_uploaded_csv(
             temp_path=safe_temp_path,
             max_bytes=settings.max_upload_size_bytes,
         )
-        return _parse_csv_and_store(
+        return await run_in_threadpool(
+            _parse_csv_and_store,
             temp_path=safe_temp_path,
             filename=clean_filename,
             file_size_bytes=file_size_bytes,

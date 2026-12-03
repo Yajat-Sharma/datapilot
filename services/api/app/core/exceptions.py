@@ -19,7 +19,8 @@ class DatasetNotFoundError(Exception):
     def __init__(self, dataset_id: str) -> None:
         self.message = (
             f"Dataset session '{dataset_id}' was not found. "
-            "Upload the CSV again to start a fresh session."
+            "Sessions are kept in memory and expire after a period of inactivity. "
+            "Upload the file again to start a fresh session."
         )
         self.status_code = status.HTTP_404_NOT_FOUND
         super().__init__(self.message)

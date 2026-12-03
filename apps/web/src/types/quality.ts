@@ -98,7 +98,7 @@ export interface DatasetProfileReport {
 }
 
 export type TargetDtype = "integer" | "float" | "string" | "boolean" | "datetime";
-export type TextCaseStyle = "title" | "lower" | "upper";
+export type TextCaseStyle = "most_frequent" | "title" | "lower" | "upper";
 
 export interface CleaningOperation {
   operation_type: CleaningOperationType;

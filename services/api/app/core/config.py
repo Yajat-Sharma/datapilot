@@ -19,6 +19,11 @@ class Settings(BaseSettings):
     # Number of rows returned in the upload preview.
     preview_row_limit: int = Field(default=10, ge=1, le=100)
 
+    # Uploaded datasets live in memory only. They are dropped after this many idle minutes, and the
+    # oldest are evicted once more than max_dataset_sessions are open.
+    dataset_session_ttl_minutes: int = Field(default=240, ge=5, le=10080)
+    max_dataset_sessions: int = Field(default=20, ge=1, le=500)
+
     # Comma-separated list of allowed frontend origins for CORS.
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 

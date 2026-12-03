@@ -1,94 +1,116 @@
-"""Generate reproducible, standalone Pandas Python scripts from DataPilot cleaning recipes."""
+"""Generate reproducible, standalone Pandas Python scripts from DataPilot cleaning recipes.
+
+The script embeds the exact source of ``type_inference`` (how files are read) and
+``recipe_runtime`` (what each step does), the same code the app runs. A replay therefore
+reads the file and transforms it exactly as DataPilot did; ``tests/test_recipe_parity.py``
+checks this for every operation type.
+"""
+
+import inspect
 
 from app.schemas.cleaning import CleaningOperation
+from app.services import recipe_runtime, type_inference
+
+
+def _step_lines(op: CleaningOperation) -> list[str]:
+    """Render one cleaning operation as calls into the embedded runtime functions."""
+    if op.operation_type == "remove_duplicates":
+        return ["    cleaned = remove_duplicate_rows(cleaned)"]
+    if op.operation_type == "fill_missing_numeric":
+        return [
+            f"    cleaned[{col!r}] = fill_missing_numeric(cleaned[{col!r}], {op.strategy!r})"
+            for col in op.columns
+        ]
+    if op.operation_type == "fill_missing_categorical":
+        return [
+            f"    cleaned[{col!r}] = fill_missing_categorical("
+            f"cleaned[{col!r}], {op.strategy!r}, {op.custom_value!r})"
+            for col in op.columns
+        ]
+    if op.operation_type == "remove_columns":
+        return [f"    cleaned = cleaned.drop(columns={list(op.columns)!r})"]
+    if op.operation_type == "trim_whitespace":
+        target = repr(list(op.columns)) if op.columns else "default_text_columns(cleaned)"
+        return [
+            f"    for _col in {target}:",
+            "        cleaned[_col] = trim_whitespace(cleaned[_col])",
+        ]
+    if op.operation_type == "standardize_text_case":
+        style = op.case_style or "most_frequent"
+        return [
+            f"    cleaned[{col!r}] = standardize_text_case(cleaned[{col!r}], {style!r})"
+            for col in op.columns
+        ]
+    if op.operation_type == "convert_dtype":
+        col = op.columns[0]
+        return [f"    cleaned[{col!r}] = convert_dtype(cleaned[{col!r}], {op.target_dtype!r})"]
+    raise ValueError(f"Unsupported operation '{op.operation_type}'.")
+
+
+def _embedded_module(module: object, title: str) -> list[str]:
+    return [
+        "",
+        "# " + "=" * 76,
+        f"# {title} (copied verbatim from DataPilot so the replay matches the app exactly)",
+        "# " + "=" * 76,
+        inspect.getsource(module).rstrip(),  # type: ignore[arg-type]
+    ]
 
 
 def generate_pandas_recipe_script(filename: str, operations: list[CleaningOperation]) -> str:
-    """Render a clean, runnable Pandas script reproducing the exact applied cleaning steps."""
+    """Render a runnable Pandas script reproducing the exact applied cleaning steps."""
     lines: list[str] = [
-        '"""Auto-generated reproducible DataPilot cleaning recipe."""',
+        '"""Auto-generated reproducible DataPilot cleaning recipe.',
         "",
-        "import pandas as pd",
+        f"Source file: {filename}",
+        f"Steps: {len(operations)}",
+        "",
+        "Usage: python recipe.py [input.csv] [output.csv]",
+        "Reads the file the same way DataPilot does (lossless typing), applies every step in",
+        "order, and writes the result. Requires pandas and numpy.",
+        '"""',
+        "",
+        "import sys",
+    ]
+    lines += _embedded_module(type_inference, "File reading")
+    lines += _embedded_module(recipe_runtime, "Cleaning steps")
+    lines += [
+        "",
+        "",
+        "# " + "=" * 76,
+        "# Recipe",
+        "# " + "=" * 76,
+        "",
+        "",
+        "def load_dataset(path: str) -> pd.DataFrame:",
+        '    """Read a CSV exactly as DataPilot does on upload."""',
+        "    with open(path, 'rb') as handle:",
+        "        raw = handle.read()",
+        "    return read_csv_lossless(path, encoding=detect_text_encoding(raw))",
         "",
         "",
         "def clean_dataset(df: pd.DataFrame) -> pd.DataFrame:",
-        '    """Apply deterministic DataPilot transformations without mutating input df."""',
+        '    """Apply the recorded DataPilot steps without mutating the input DataFrame."""',
         "    cleaned = df.copy(deep=True)",
     ]
 
     if not operations:
-        lines.append("    # No cleaning operations applied yet (returns exact original copy).")
-        lines.append("    return cleaned")
-    else:
-        for idx, op in enumerate(operations, start=1):
-            lines.append(f"")
-            lines.append(f"    # Step {idx}: {op.operation_type}")
-            if op.operation_type == "remove_duplicates":
-                lines.append("    cleaned = cleaned.drop_duplicates(keep='first').reset_index(drop=True)")
-            elif op.operation_type == "fill_missing_numeric":
-                for col in op.columns:
-                    col_r = repr(col)
-                    if op.strategy == "median":
-                        lines.append(f"    cleaned[{col_r}] = cleaned[{col_r}].fillna(cleaned[{col_r}].median())")
-                    else:
-                        lines.append(f"    cleaned[{col_r}] = cleaned[{col_r}].fillna(cleaned[{col_r}].mean())")
-            elif op.operation_type == "fill_missing_categorical":
-                for col in op.columns:
-                    col_r = repr(col)
-                    if op.strategy == "mode":
-                        lines.append(f"    _modes = cleaned[{col_r}].dropna().mode()")
-                        lines.append(f"    if not _modes.empty:")
-                        lines.append(f"        cleaned[{col_r}] = cleaned[{col_r}].fillna(_modes.iloc[0])")
-                    else:
-                        val_r = repr(op.custom_value)
-                        lines.append(f"    cleaned[{col_r}] = cleaned[{col_r}].fillna({val_r})")
-            elif op.operation_type == "remove_columns":
-                cols_r = repr(op.columns)
-                lines.append(f"    cleaned = cleaned.drop(columns={cols_r})")
-            elif op.operation_type == "trim_whitespace":
-                if op.columns:
-                    cols_r = repr(op.columns)
-                    lines.append(f"    for _col in {cols_r}:")
-                else:
-                    lines.append("    for _col in cleaned.select_dtypes(include=['object', 'string']).columns:")
-                lines.append(
-                    "        cleaned[_col] = cleaned[_col].map(lambda v: v.strip() if isinstance(v, str) else v)"
-                )
-            elif op.operation_type == "standardize_text_case":
-                method = "lower" if op.case_style == "lower" else "upper" if op.case_style == "upper" else "title"
-                cols_r = repr(op.columns)
-                lines.append(f"    for _col in {cols_r}:")
-                lines.append(
-                    f"        cleaned[_col] = cleaned[_col].map(lambda v: v.{method}() if isinstance(v, str) else v)"
-                )
-            elif op.operation_type == "convert_dtype":
-                col_r = repr(op.columns[0])
-                target = op.target_dtype
-                if target == "integer":
-                    lines.append(f"    cleaned[{col_r}] = pd.to_numeric(cleaned[{col_r}]).astype('Int64')")
-                elif target == "float":
-                    lines.append(f"    cleaned[{col_r}] = pd.to_numeric(cleaned[{col_r}]).astype('float64')")
-                elif target == "datetime":
-                    lines.append(f"    cleaned[{col_r}] = pd.to_datetime(cleaned[{col_r}])")
-                elif target == "boolean":
-                    lines.append(f"    cleaned[{col_r}] = cleaned[{col_r}].astype('boolean')")
-                else:
-                    lines.append(
-                        f"    cleaned[{col_r}] = cleaned[{col_r}].map(lambda v: None if pd.isna(v) else str(v))"
-                    )
-
+        lines.append("    # No cleaning operations applied yet (returns an exact copy).")
+    for idx, op in enumerate(operations, start=1):
         lines.append("")
-        lines.append("    return cleaned")
+        lines.append(f"    # Step {idx}: {op.operation_type}")
+        lines += _step_lines(op)
 
-    lines.extend(
-        [
-            "",
-            "",
-            'if __name__ == "__main__":',
-            f"    raw_df = pd.read_csv({repr(filename)})",
-            "    result_df = clean_dataset(raw_df)",
-            '    result_df.to_csv("cleaned_output.csv", index=False)',
-            '    print(f"Saved {len(result_df)} cleaned rows to cleaned_output.csv")',
-        ]
-    )
+    lines += [
+        "    return cleaned",
+        "",
+        "",
+        'if __name__ == "__main__":',
+        f"    source_path = sys.argv[1] if len(sys.argv) > 1 else {filename!r}",
+        '    output_path = sys.argv[2] if len(sys.argv) > 2 else "cleaned_output.csv"',
+        "    result_df = clean_dataset(load_dataset(source_path))",
+        "    # Same spreadsheet-safety escaping as DataPilot's default export; drop it for raw values.",
+        "    escape_spreadsheet_formulas(result_df).to_csv(output_path, index=False)",
+        '    print(f"Saved {len(result_df)} cleaned rows to {output_path}")',
+    ]
     return "\n".join(lines) + "\n"

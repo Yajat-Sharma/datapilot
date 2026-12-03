@@ -37,37 +37,46 @@ class StoredRunEntry:
     stats_snapshot: RunDatasetStatsSnapshot
 
 
+ANONYMOUS_OWNER = "anonymous"
+
+
 @dataclass
 class StoredContractEntry:
-    """Holds a DataContract definition and its chronological run records."""
+    """Holds a DataContract definition, its owner, and its chronological run records."""
 
     contract: DataContract
+    owner: str = ANONYMOUS_OWNER
     runs: list[StoredRunEntry] = field(default_factory=list)
 
 
 class ContractRepository(Protocol):
     """Storage abstraction designed so persistent DB storage can replace in-memory storage cleanly."""
 
-    def list_contracts(self) -> list[DataContract]: ...
+    def list_contracts(self, owner: str = ANONYMOUS_OWNER) -> list[DataContract]: ...
 
-    def create_contract(self, payload: DataContractCreate) -> DataContract: ...
+    def create_contract(
+        self, payload: DataContractCreate, owner: str = ANONYMOUS_OWNER
+    ) -> DataContract: ...
 
-    def get_contract(self, contract_id: str) -> DataContract: ...
+    def get_contract(self, contract_id: str, owner: str = ANONYMOUS_OWNER) -> DataContract: ...
 
-    def update_contract(self, contract_id: str, payload: DataContractUpdate) -> DataContract: ...
+    def update_contract(
+        self, contract_id: str, payload: DataContractUpdate, owner: str = ANONYMOUS_OWNER
+    ) -> DataContract: ...
 
-    def delete_contract(self, contract_id: str) -> None: ...
+    def delete_contract(self, contract_id: str, owner: str = ANONYMOUS_OWNER) -> None: ...
 
     def record_run(
         self,
         contract_id: str,
         record: ContractRunRecord,
         stats_snapshot: RunDatasetStatsSnapshot,
+        owner: str = ANONYMOUS_OWNER,
     ) -> ContractRunRecord: ...
 
-    def get_latest_run(self, contract_id: str) -> StoredRunEntry | None: ...
+    def get_latest_run(self, contract_id: str, owner: str = ANONYMOUS_OWNER) -> StoredRunEntry | None: ...
 
-    def list_runs(self, contract_id: str) -> list[ContractRunRecord]: ...
+    def list_runs(self, contract_id: str, owner: str = ANONYMOUS_OWNER) -> list[ContractRunRecord]: ...
 
 
 class InMemoryContractStore:
@@ -79,11 +88,24 @@ class InMemoryContractStore:
         self._entries: OrderedDict[str, StoredContractEntry] = OrderedDict()
         self._lock = Lock()
 
-    def list_contracts(self) -> list[DataContract]:
+    def list_contracts(self, owner: str = ANONYMOUS_OWNER) -> list[DataContract]:
         with self._lock:
-            return [entry.contract.model_copy(deep=True) for entry in reversed(self._entries.values())]
+            return [
+                entry.contract.model_copy(deep=True)
+                for entry in reversed(self._entries.values())
+                if entry.owner == owner
+            ]
 
-    def create_contract(self, payload: DataContractCreate | DataContractBase) -> DataContract:
+    def _entry_for(self, contract_id: str, owner: str) -> StoredContractEntry:
+        """Return the caller's entry; another owner's contract is reported as not found."""
+        entry = self._entries.get(contract_id)
+        if entry is None or entry.owner != owner:
+            raise ContractNotFoundError(contract_id)
+        return entry
+
+    def create_contract(
+        self, payload: DataContractCreate | DataContractBase, owner: str = ANONYMOUS_OWNER
+    ) -> DataContract:
         now = datetime.now(timezone.utc).isoformat()
         contract_id = uuid4().hex[:16]
         contract = DataContract(
@@ -95,26 +117,24 @@ class InMemoryContractStore:
             **payload.model_dump(),
         )
         with self._lock:
-            self._entries[contract_id] = StoredContractEntry(contract=contract)
+            self._entries[contract_id] = StoredContractEntry(contract=contract, owner=owner)
             self._entries.move_to_end(contract_id)
             while len(self._entries) > self._max_contracts:
                 self._entries.popitem(last=False)
         return contract.model_copy(deep=True)
 
-    def get_contract(self, contract_id: str) -> DataContract:
+    def get_contract(self, contract_id: str, owner: str = ANONYMOUS_OWNER) -> DataContract:
         with self._lock:
-            entry = self._entries.get(contract_id)
-            if entry is None:
-                raise ContractNotFoundError(contract_id)
+            entry = self._entry_for(contract_id, owner)
             self._entries.move_to_end(contract_id)
             return entry.contract.model_copy(deep=True)
 
-    def update_contract(self, contract_id: str, payload: DataContractUpdate) -> DataContract:
+    def update_contract(
+        self, contract_id: str, payload: DataContractUpdate, owner: str = ANONYMOUS_OWNER
+    ) -> DataContract:
         now = datetime.now(timezone.utc).isoformat()
         with self._lock:
-            entry = self._entries.get(contract_id)
-            if entry is None:
-                raise ContractNotFoundError(contract_id)
+            entry = self._entry_for(contract_id, owner)
             updated = DataContract(
                 id=entry.contract.id,
                 version=entry.contract.version + 1,
@@ -127,10 +147,9 @@ class InMemoryContractStore:
             self._entries.move_to_end(contract_id)
             return updated.model_copy(deep=True)
 
-    def delete_contract(self, contract_id: str) -> None:
+    def delete_contract(self, contract_id: str, owner: str = ANONYMOUS_OWNER) -> None:
         with self._lock:
-            if contract_id not in self._entries:
-                raise ContractNotFoundError(contract_id)
+            self._entry_for(contract_id, owner)
             del self._entries[contract_id]
 
     def record_run(
@@ -138,11 +157,10 @@ class InMemoryContractStore:
         contract_id: str,
         record: ContractRunRecord,
         stats_snapshot: RunDatasetStatsSnapshot,
+        owner: str = ANONYMOUS_OWNER,
     ) -> ContractRunRecord:
         with self._lock:
-            entry = self._entries.get(contract_id)
-            if entry is None:
-                raise ContractNotFoundError(contract_id)
+            entry = self._entry_for(contract_id, owner)
             entry.runs.append(StoredRunEntry(record=record, stats_snapshot=stats_snapshot))
             if len(entry.runs) > self._max_runs_per_contract:
                 entry.runs = entry.runs[-self._max_runs_per_contract :]
@@ -152,20 +170,16 @@ class InMemoryContractStore:
             self._entries.move_to_end(contract_id)
             return record.model_copy(deep=True)
 
-    def get_latest_run(self, contract_id: str) -> StoredRunEntry | None:
+    def get_latest_run(self, contract_id: str, owner: str = ANONYMOUS_OWNER) -> StoredRunEntry | None:
         with self._lock:
-            entry = self._entries.get(contract_id)
-            if entry is None:
-                raise ContractNotFoundError(contract_id)
+            entry = self._entry_for(contract_id, owner)
             if not entry.runs:
                 return None
             return entry.runs[-1]
 
-    def list_runs(self, contract_id: str) -> list[ContractRunRecord]:
+    def list_runs(self, contract_id: str, owner: str = ANONYMOUS_OWNER) -> list[ContractRunRecord]:
         with self._lock:
-            entry = self._entries.get(contract_id)
-            if entry is None:
-                raise ContractNotFoundError(contract_id)
+            entry = self._entry_for(contract_id, owner)
             return [run.record.model_copy(deep=True) for run in reversed(entry.runs)]
 
 

@@ -267,6 +267,12 @@ describe("Data Quality Page (Phase 2)", () => {
           { status: 200 }
         );
       }
+      if (url.includes("/clean/preview")) {
+        return new Response(
+          JSON.stringify({ ...appliedResponse, is_preview: true, current_version: 0 }),
+          { status: 200 }
+        );
+      }
       if (url.includes("/clean/apply")) {
         return new Response(JSON.stringify(appliedResponse), { status: 200 });
       }
@@ -283,9 +289,22 @@ describe("Data Quality Page (Phase 2)", () => {
 
     expect(await screen.findByText(/Overall Health & Score Breakdown/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Queue Fix/i }));
+    // Nothing can be committed until the exact queue has been previewed.
+    expect(screen.getByRole("button", { name: /Apply Cleaning/i })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /Preview Changes/i }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Apply Cleaning/i })).toBeEnabled()
+    );
     fireEvent.click(screen.getByRole("button", { name: /Apply Cleaning/i }));
 
     expect(await screen.findByText(/Applied Snapshot \(v1\)/i)).toBeInTheDocument();
+
+    // Reset is destructive, so it asks first and can be backed out of.
+    fireEvent.click(screen.getByRole("button", { name: /Reset to Original/i }));
+    expect(screen.getByRole("alertdialog")).toHaveTextContent(/can.t be undone/i);
+    fireEvent.click(screen.getByRole("button", { name: /Keep versions/i }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+
     const undoBtn = screen.getByRole("button", { name: /^Undo$/i });
     expect(undoBtn).toBeEnabled();
 
@@ -394,6 +413,12 @@ describe("Data Quality Page (Phase 2)", () => {
           { status: 200 }
         );
       }
+      if (url.includes("/clean/preview")) {
+        return new Response(
+          JSON.stringify({ ...appliedWithDrift, is_preview: true, current_version: 0 }),
+          { status: 200 }
+        );
+      }
       if (url.includes("/clean/apply")) {
         return new Response(JSON.stringify(appliedWithDrift), { status: 200 });
       }
@@ -411,6 +436,10 @@ describe("Data Quality Page (Phase 2)", () => {
     expect(screen.getByText(/Much higher or lower than most other entries in this column/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /Queue Fix/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Preview Changes/i }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Apply Cleaning/i })).toBeEnabled()
+    );
     fireEvent.click(screen.getByRole("button", { name: /Apply Cleaning/i }));
 
     expect(await screen.findByText(/Statistical Distortion Guard/i)).toBeInTheDocument();

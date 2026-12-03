@@ -159,9 +159,12 @@ def _detect_convertible_target(series: pd.Series, inferred_type: InferredType) -
         return None
 
     stripped = non_null.astype(str).str.strip()
+    # Leading-zero codes (ZIPs, SKUs, account numbers) would lose their zeros as numbers.
+    if bool(stripped.str.match(r"^[+-]?0\d").any()):
+        return None
     parsed = pd.to_numeric(stripped, errors="coerce")
-    valid_ratio = float(parsed.notna().mean())
-    if valid_ratio < 0.95:
+    # Only recommend conversions that convert_dtype can actually apply without dropping data.
+    if not bool(parsed.notna().all()):
         return None
 
     non_na_nums = parsed.dropna()
@@ -411,12 +414,13 @@ def profile_dataframe(
                     title=f"Standardize letter casing in '{col_str}'",
                     description=(
                         f"Found {case_collisions} group(s) differing only by capitalization "
-                        f"({'; '.join(collision_examples)}), which splits identical categories."
+                        f"({'; '.join(collision_examples)}), which splits identical categories. "
+                        "Each group is merged to its most common spelling; other values are untouched."
                     ),
                     impact_summary=f"Merges {case_collisions} inconsistent category group(s)",
                     priority="medium",
                     column=col_str,
-                    suggested_params={"columns": [col_str], "case_style": "title"},
+                    suggested_params={"columns": [col_str], "case_style": "most_frequent"},
                 )
             )
 

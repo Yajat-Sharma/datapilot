@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FileIntakeStage } from "@/components/FileIntakeStage";
 import { Navbar, type ApiHealthState } from "@/components/Navbar";
 import {
@@ -10,6 +10,7 @@ import {
 } from "@/components/ProcessingExperience";
 import {
   ApiError,
+  deleteDataset,
   fetchDatasetEda,
   fetchDatasetProfile,
   fetchDatasetState,
@@ -17,7 +18,7 @@ import {
   uploadCsvFile,
   uploadPdfFile,
 } from "@/lib/api";
-import { saveRecentAnalysis } from "@/lib/recentAnalyses";
+import { removeRecentAnalysis, saveRecentAnalysis } from "@/lib/recentAnalyses";
 import { createSampleCsvFile } from "@/lib/sampleData";
 
 const DEFAULT_MAX_UPLOAD_MB = 10;
@@ -32,9 +33,24 @@ export default function HomePage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [intakeError, setIntakeError] = useState<string | null>(null);
 
+  const [isLaunching, setIsLaunching] = useState<boolean>(false);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [activeStep, setActiveStep] = useState<ProcessingStepKey>("reading");
   const [processingError, setProcessingError] = useState<string | null>(null);
+  const launchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const navTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inFlightRef = useRef<boolean>(false);
+  // Aborts the in-flight upload and follow-up requests when the user cancels.
+  const abortRef = useRef<AbortController | null>(null);
+  // The dataset already created for the selected file, so Retry resumes instead of re-uploading.
+  const uploadedRef = useRef<{ file: File; datasetId: string } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (launchTimerRef.current) clearTimeout(launchTimerRef.current);
+      if (navTimerRef.current) clearTimeout(navTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -79,6 +95,7 @@ export default function HomePage() {
       return;
     }
     setIntakeError(null);
+    uploadedRef.current = null;
     setSelectedFile(file);
   };
 
@@ -88,19 +105,49 @@ export default function HomePage() {
     handleSelectFile(createSampleCsvFile());
   };
 
-  const runAnalysisPipeline = async () => {
-    if (!selectedFile) return;
+  const runAnalysisPipeline = async (launchWait?: Promise<void>, reducedMotion = false) => {
+    if (!selectedFile || inFlightRef.current) return;
+    inFlightRef.current = true;
 
-    setIsProcessing(true);
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const { signal } = controller;
+    // Resolves when the launch animation ends, or immediately once the user cancels.
+    const waitForLaunch = async () => {
+      if (!launchWait) return;
+      await Promise.race([
+        launchWait,
+        new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true })),
+      ]);
+    };
+
     setProcessingError(null);
     setActiveStep("reading");
 
+    const navigateSmoothly = (url: string) => {
+      setActiveStep("complete");
+      if (reducedMotion) {
+        inFlightRef.current = false;
+        router.push(url);
+        return;
+      }
+      navTimerRef.current = setTimeout(() => {
+        navTimerRef.current = null;
+        inFlightRef.current = false;
+        router.push(url);
+      }, 160);
+    };
+
     try {
       const isPdf = selectedFile.name.toLowerCase().endsWith(".pdf");
-      let datasetId: string | null = null;
+      let datasetId: string | null =
+        uploadedRef.current?.file === selectedFile ? uploadedRef.current.datasetId : null;
 
-      if (isPdf) {
-        const pdfResult = await uploadPdfFile(selectedFile);
+      if (datasetId) {
+        // Retry after a later step failed: the file is already on the server.
+      } else if (isPdf) {
+        const pdfResult = await uploadPdfFile(selectedFile, signal);
+        if (signal.aborted) return;
         setApiHealth("online");
         if (!pdfResult.has_tables || !pdfResult.dataset_id) {
           try {
@@ -108,8 +155,9 @@ export default function HomePage() {
           } catch {
             // Ignore storage restrictions.
           }
-          setActiveStep("complete");
-          router.push("/workspace?pdfOnly=1");
+          await waitForLaunch();
+          if (signal.aborted) return;
+          navigateSmoothly("/workspace?pdfOnly=1");
           return;
         }
         datasetId = pdfResult.dataset_id;
@@ -123,7 +171,8 @@ export default function HomePage() {
           preview_rows: pdfResult.preview_rows,
         });
       } else {
-        const uploadResult = await uploadCsvFile(selectedFile);
+        const uploadResult = await uploadCsvFile(selectedFile, signal);
+        if (signal.aborted) return;
         setApiHealth("online");
         datasetId = uploadResult.dataset_id ?? null;
         saveRecentAnalysis(uploadResult);
@@ -132,19 +181,30 @@ export default function HomePage() {
       if (!datasetId) {
         throw new ApiError("Backend did not return a dataset session identifier.");
       }
+      uploadedRef.current = { file: selectedFile, datasetId };
 
       setActiveStep("structure");
-      await fetchDatasetState(datasetId);
+      await fetchDatasetState(datasetId, signal);
 
       setActiveStep("quality");
-      await fetchDatasetProfile(datasetId);
+      await fetchDatasetProfile(datasetId, signal);
 
       setActiveStep("preparing");
-      await fetchDatasetEda(datasetId);
+      await fetchDatasetEda(datasetId, null, signal);
 
-      setActiveStep("complete");
-      router.push(`/workspace?datasetId=${encodeURIComponent(datasetId)}`);
+      await waitForLaunch();
+      if (signal.aborted) return;
+      navigateSmoothly(`/workspace?datasetId=${encodeURIComponent(datasetId)}`);
     } catch (error) {
+      // Cancelled by the user: the cancel handler already reset the screen.
+      if (signal.aborted || (error instanceof DOMException && error.name === "AbortError")) return;
+      inFlightRef.current = false;
+      if (launchTimerRef.current) {
+        clearTimeout(launchTimerRef.current);
+        launchTimerRef.current = null;
+      }
+      setIsLaunching(false);
+      setIsProcessing(true);
       if (error instanceof ApiError) {
         if (error.status === 0) setApiHealth("offline");
         setProcessingError(error.message);
@@ -154,8 +214,36 @@ export default function HomePage() {
     }
   };
 
+  const handleAnalyzeWithLaunch = () => {
+    if (!selectedFile || isLaunching || isProcessing || inFlightRef.current) return;
+
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+    if (prefersReducedMotion) {
+      setIsLaunching(false);
+      setIsProcessing(true);
+      void runAnalysisPipeline(undefined, true);
+      return;
+    }
+
+    setIsLaunching(true);
+    const launchWait = new Promise<void>((resolve) => {
+      launchTimerRef.current = setTimeout(() => {
+        launchTimerRef.current = null;
+        setIsLaunching(false);
+        setIsProcessing(true);
+        // Allow Stage C (850-1200ms) transition to begin before navigation
+        setTimeout(resolve, 20);
+      }, 850);
+    });
+
+    void runAnalysisPipeline(launchWait, false);
+  };
+
   return (
-    <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
+    <div className="min-h-dvh overflow-x-clip bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
       <a href="#main-heading" className="skip-link visually-hidden">
         Skip to content
       </a>
@@ -168,9 +256,10 @@ export default function HomePage() {
             maxUploadMb={maxUploadMb}
             selectedFile={selectedFile}
             errorMessage={intakeError}
+            isLaunching={isLaunching}
             onSelectFile={handleSelectFile}
             onClearError={() => setIntakeError(null)}
-            onAnalyze={runAnalysisPipeline}
+            onAnalyze={handleAnalyzeWithLaunch}
             onTrySample={handleTrySample}
           />
         ) : (
@@ -178,8 +267,30 @@ export default function HomePage() {
             file={selectedFile}
             activeStep={activeStep}
             errorMessage={processingError}
-            onRetry={runAnalysisPipeline}
+            onRetry={() => {
+              setIsProcessing(true);
+              void runAnalysisPipeline();
+            }}
             onCancel={() => {
+              abortRef.current?.abort();
+              abortRef.current = null;
+              // A file the user cancelled shouldn't linger on the server or in recents.
+              const uploaded = uploadedRef.current;
+              if (uploaded) {
+                uploadedRef.current = null;
+                removeRecentAnalysis(uploaded.datasetId);
+                void deleteDataset(uploaded.datasetId).catch(() => undefined);
+              }
+              inFlightRef.current = false;
+              if (launchTimerRef.current) {
+                clearTimeout(launchTimerRef.current);
+                launchTimerRef.current = null;
+              }
+              if (navTimerRef.current) {
+                clearTimeout(navTimerRef.current);
+                navTimerRef.current = null;
+              }
+              setIsLaunching(false);
               setIsProcessing(false);
               setProcessingError(null);
             }}

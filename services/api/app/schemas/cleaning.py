@@ -23,7 +23,7 @@ class CleaningOperation(BaseModel):
     strategy: Literal["mean", "median", "mode", "custom"] | None = None
     custom_value: str | None = None
     target_dtype: Literal["integer", "float", "string", "boolean", "datetime"] | None = None
-    case_style: Literal["title", "lower", "upper"] | None = None
+    case_style: Literal["most_frequent", "title", "lower", "upper"] | None = None
 
     @model_validator(mode="after")
     def validate_operation_fields(self) -> "CleaningOperation":
@@ -50,8 +50,10 @@ class CleaningOperation(BaseModel):
         elif self.operation_type == "standardize_text_case":
             if not self.columns:
                 raise ValueError("standardize_text_case requires at least one column.")
-            if self.case_style not in ("title", "lower", "upper"):
-                raise ValueError("standardize_text_case case_style must be 'title', 'lower', or 'upper'.")
+            if self.case_style not in ("most_frequent", "title", "lower", "upper"):
+                raise ValueError(
+                    "standardize_text_case case_style must be 'most_frequent', 'title', 'lower', or 'upper'."
+                )
         return self
 
 

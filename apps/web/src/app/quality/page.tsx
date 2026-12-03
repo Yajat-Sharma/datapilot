@@ -44,6 +44,9 @@ function QualityWorkspace() {
 
   const [queuedOperations, setQueuedOperations] = useState<CleaningOperation[]>([]);
   const [comparison, setComparison] = useState<CleaningResponse | null>(null);
+  // Fingerprint of the exact queue (and dataset version) that was last previewed. Apply is only
+  // allowed for that same queue, so nothing is committed without the user seeing its impact first.
+  const [previewedKey, setPreviewedKey] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -97,13 +100,17 @@ function QualityWorkspace() {
     setQueuedOperations((prev) => prev.filter((_, idx) => idx !== index));
   };
 
-  const handlePreview = async () => {
-    if (!datasetState || queuedOperations.length === 0) return;
+  const queueKey = (ops: CleaningOperation[], version: number) =>
+    JSON.stringify({ version, ops });
+
+  const runPreview = async (operations: CleaningOperation[]) => {
+    if (!datasetState || operations.length === 0) return;
     setIsBusy(true);
     setErrorMessage(null);
     try {
-      const resp = await previewCleaning(datasetState.dataset_id, queuedOperations);
+      const resp = await previewCleaning(datasetState.dataset_id, operations);
       setComparison(resp);
+      setPreviewedKey(queueKey(operations, resp.current_version));
     } catch (error) {
       setErrorMessage(
         error instanceof ApiError ? error.message : "Failed to preview cleaning changes."
@@ -113,8 +120,23 @@ function QualityWorkspace() {
     }
   };
 
+  const handlePreview = () => runPreview(queuedOperations);
+
+  // Quick fixes are added to the queue and previewed; they are never committed directly.
+  const handlePreviewRecommended = (operations: CleaningOperation[]) => {
+    const next = [...queuedOperations, ...operations];
+    setQueuedOperations(next);
+    void runPreview(next);
+  };
+
+  const canApply =
+    datasetState !== null &&
+    queuedOperations.length > 0 &&
+    previewedKey === queueKey(queuedOperations, datasetState.current_version);
+
   const syncFromMutationResponse = (resp: CleaningResponse) => {
     setComparison(resp);
+    setPreviewedKey(null);
     setDatasetState((prev) =>
       prev
         ? {
@@ -136,25 +158,8 @@ function QualityWorkspace() {
     setQueuedOperations((prev) => [...prev, ...operations]);
   };
 
-  const handleApplyOperationsDirect = async (operations: CleaningOperation[]) => {
-    if (!datasetState || operations.length === 0) return;
-    setIsBusy(true);
-    setErrorMessage(null);
-    try {
-      const resp = await applyCleaning(datasetState.dataset_id, operations);
-      syncFromMutationResponse(resp);
-      setQueuedOperations([]);
-    } catch (error) {
-      setErrorMessage(
-        error instanceof ApiError ? error.message : "Failed to apply cleaning operations."
-      );
-    } finally {
-      setIsBusy(false);
-    }
-  };
-
   const handleApply = async () => {
-    if (!datasetState || queuedOperations.length === 0) return;
+    if (!datasetState || !canApply) return;
     setIsBusy(true);
     setErrorMessage(null);
     try {
@@ -331,8 +336,8 @@ function QualityWorkspace() {
               recommendations={datasetState.profile.recommendations}
               isBusy={isBusy}
               onQueueOperation={handleQueueOperation}
-              onApplyOne={(op) => handleApplyOperationsDirect([op])}
-              onApplyAll={handleApplyOperationsDirect}
+              onPreviewOne={(op) => handlePreviewRecommended([op])}
+              onPreviewAll={handlePreviewRecommended}
             />
 
             <CleaningWorkbench
@@ -347,6 +352,7 @@ function QualityWorkspace() {
               onClearQueue={() => setQueuedOperations([])}
               onPreview={handlePreview}
               onApply={handleApply}
+              canApply={canApply}
               onUndo={handleUndo}
               onReset={handleReset}
             />

@@ -1,9 +1,15 @@
-"""Phase 2 dataset profiling, reversible cleaning preview/apply, undo, and reset endpoints."""
+"""Phase 2 dataset profiling, reversible cleaning preview/apply, undo, and reset endpoints.
+
+Handlers are plain ``def`` on purpose: they run CPU-heavy pandas work, and FastAPI executes
+sync handlers in a worker thread instead of blocking the event loop for every other request.
+"""
 
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
+
+from app.api.routes.eda import purge_eda_cache
 
 from app.core.config import Settings, get_settings
 from app.schemas.cleaning import (
@@ -17,13 +23,14 @@ from app.schemas.profiling import DatasetProfileReport
 from app.services.cleaner import compute_snapshot_diff, run_cleaning_pipeline
 from app.services.dataset_store import DatasetStore, get_dataset_store
 from app.services.recipe_generator import generate_pandas_recipe_script
+from app.services.recipe_runtime import escape_spreadsheet_formulas
 from app.services.serializers import dataframe_to_preview_rows
 
 router = APIRouter(prefix="/api/datasets", tags=["datasets"])
 
 
 @router.get("/{dataset_id}", response_model=DatasetStateResponse)
-async def get_dataset_state(
+def get_dataset_state(
     dataset_id: str,
     settings: Settings = Depends(get_settings),
     store: DatasetStore = Depends(get_dataset_store),
@@ -48,8 +55,19 @@ async def get_dataset_state(
     )
 
 
+@router.delete("/{dataset_id}", status_code=204)
+def delete_dataset(
+    dataset_id: str,
+    store: DatasetStore = Depends(get_dataset_store),
+) -> Response:
+    """Permanently remove an uploaded dataset, all its snapshots, and cached analysis."""
+    store.delete_session(dataset_id)
+    purge_eda_cache(dataset_id)
+    return Response(status_code=204)
+
+
 @router.get("/{dataset_id}/profile", response_model=DatasetProfileReport)
-async def get_dataset_profile(
+def get_dataset_profile(
     dataset_id: str,
     store: DatasetStore = Depends(get_dataset_store),
 ) -> DatasetProfileReport:
@@ -59,7 +77,7 @@ async def get_dataset_profile(
 
 
 @router.post("/{dataset_id}/clean/preview", response_model=CleaningResponse)
-async def preview_cleaning(
+def preview_cleaning(
     dataset_id: str,
     payload: CleaningRequest,
     settings: Settings = Depends(get_settings),
@@ -95,7 +113,7 @@ async def preview_cleaning(
 
 
 @router.post("/{dataset_id}/clean/apply", response_model=CleaningResponse)
-async def apply_cleaning(
+def apply_cleaning(
     dataset_id: str,
     payload: CleaningRequest,
     settings: Settings = Depends(get_settings),
@@ -105,7 +123,7 @@ async def apply_cleaning(
     session = store.get_session(dataset_id)
     before = session.current_snapshot
 
-    cleaned_df, _after_profile, diff_summary = run_cleaning_pipeline(
+    cleaned_df, after_profile, diff_summary = run_cleaning_pipeline(
         source_df=before.df,
         operations=payload.operations,
         dataset_id=session.dataset_id,
@@ -121,6 +139,8 @@ async def apply_cleaning(
         label=label,
         diff_summary=diff_summary,
         operations_applied=payload.operations,
+        expected_base_version=before.version,
+        profile=after_profile,
     )
     after = updated_session.current_snapshot
 
@@ -141,7 +161,7 @@ async def apply_cleaning(
 
 
 @router.post("/{dataset_id}/undo", response_model=CleaningResponse)
-async def undo_cleaning(
+def undo_cleaning(
     dataset_id: str,
     settings: Settings = Depends(get_settings),
     store: DatasetStore = Depends(get_dataset_store),
@@ -176,7 +196,7 @@ async def undo_cleaning(
 
 
 @router.post("/{dataset_id}/reset", response_model=CleaningResponse)
-async def reset_to_original(
+def reset_to_original(
     dataset_id: str,
     settings: Settings = Depends(get_settings),
     store: DatasetStore = Depends(get_dataset_store),
@@ -211,18 +231,26 @@ async def reset_to_original(
 
 
 @router.get("/{dataset_id}/export")
-async def export_dataset_csv(
+def export_dataset_csv(
     dataset_id: str,
     version: int | None = Query(
         default=None,
         ge=0,
         description="Optional snapshot version to export; defaults to the currently active version.",
     ),
+    escape_formulas: bool = Query(
+        default=True,
+        description=(
+            "Prefix text cells starting with =, +, -, @ (or tab/CR) with an apostrophe so spreadsheet "
+            "apps don't execute them. Set false for raw values in pipelines that never open in Excel."
+        ),
+    ),
     store: DatasetStore = Depends(get_dataset_store),
 ) -> Response:
     """Download the requested dataset snapshot as a UTF-8 CSV attachment."""
     session, snapshot = store.get_snapshot(dataset_id, version=version)
-    csv_text = snapshot.df.to_csv(index=False)
+    export_df = escape_spreadsheet_formulas(snapshot.df) if escape_formulas else snapshot.df
+    csv_text = export_df.to_csv(index=False)
     stem = Path(session.filename).stem or "dataset"
     download_name = f"{stem}_v{snapshot.version}_cleaned.csv"
 
@@ -237,7 +265,7 @@ async def export_dataset_csv(
 
 
 @router.get("/{dataset_id}/recipe", response_model=CleaningRecipeResponse)
-async def get_cleaning_recipe(
+def get_cleaning_recipe(
     dataset_id: str,
     store: DatasetStore = Depends(get_dataset_store),
 ) -> CleaningRecipeResponse:

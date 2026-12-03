@@ -7,11 +7,13 @@ from uuid import uuid4
 import pandas as pd
 import pdfplumber
 from fastapi import UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 
 from app.core.config import Settings
 from app.core.exceptions import CSVValidationError
 from app.schemas.upload import PdfUploadResponse
 from app.services.dataset_store import get_dataset_store
+from app.services.type_inference import infer_column_types
 from app.services.serializers import dataframe_to_preview_rows
 
 CHUNK_SIZE_BYTES = 64 * 1024
@@ -127,18 +129,8 @@ def _tables_to_dataframe(raw_tables: list[list[list[str | None]]]) -> pd.DataFra
 
     df = pd.DataFrame(rows, columns=headers)
 
-    # Safely convert columns that are 100% numeric (ignoring missing cells).
-    for col in df.columns:
-        non_null = df[col].dropna()
-        if non_null.empty:
-            continue
-        parsed = pd.to_numeric(non_null, errors="coerce")
-        if bool(parsed.notna().all()):
-            full_parsed = pd.to_numeric(df[col], errors="coerce")
-            if bool((parsed % 1 == 0).all()):
-                df[col] = full_parsed.astype("Int64" if df[col].isna().any() else "int64")
-            else:
-                df[col] = full_parsed.astype("float64")
+    # Convert columns only where typing is lossless (leading-zero codes and huge IDs stay text).
+    df = infer_column_types(df)
 
     return df
 
@@ -243,7 +235,8 @@ async def process_uploaded_pdf(upload_file: UploadFile, settings: Settings) -> P
             temp_path=safe_temp_path,
             max_bytes=settings.max_upload_size_bytes,
         )
-        return _extract_pdf_contents(
+        return await run_in_threadpool(
+            _extract_pdf_contents,
             temp_path=safe_temp_path,
             filename=clean_filename,
             file_size_bytes=file_size_bytes,

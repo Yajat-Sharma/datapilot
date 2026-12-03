@@ -10,8 +10,9 @@ interface RecommendationsPanelProps {
   recommendations: CleaningRecommendation[];
   isBusy?: boolean;
   onQueueOperation: (operation: CleaningOperation) => void;
-  onApplyOne?: (operation: CleaningOperation) => void;
-  onApplyAll?: (operations: CleaningOperation[]) => void;
+  /** Adds the fix to the queue and opens its before/after preview; nothing is applied yet. */
+  onPreviewOne?: (operation: CleaningOperation) => void;
+  onPreviewAll?: (operations: CleaningOperation[]) => void;
 }
 
 function recommendationToOperation(rec: CleaningRecommendation): CleaningOperation {
@@ -43,8 +44,8 @@ export function RecommendationsPanel({
   recommendations,
   isBusy = false,
   onQueueOperation,
-  onApplyOne,
-  onApplyAll,
+  onPreviewOne,
+  onPreviewAll,
 }: RecommendationsPanelProps) {
   return (
     <section
@@ -64,20 +65,20 @@ export function RecommendationsPanel({
               Quick Fixes
             </h2>
             <p className="text-xs text-[#6e6e73]">
-              One-click ways to clean your data safely. Every change can be undone.
+              Suggested fixes. Each one is previewed before anything changes, and every change can be undone.
             </p>
           </div>
         </div>
 
-        {recommendations.length > 0 && onApplyAll && (
+        {recommendations.length > 0 && onPreviewAll && (
           <button
             type="button"
             disabled={isBusy}
-            onClick={() => onApplyAll(recommendations.map(recommendationToOperation))}
+            onClick={() => onPreviewAll(recommendations.map(recommendationToOperation))}
             className="inline-flex items-center gap-1.5 rounded-full bg-[#0071e3] px-4 py-2 text-xs font-medium text-white shadow-sm transition hover:bg-[#0077ed] disabled:opacity-50"
           >
             <Sparkles className="size-3.5" aria-hidden="true" />
-            <span>Auto-Clean All ({recommendations.length})</span>
+            <span>Preview All Fixes ({recommendations.length})</span>
           </button>
         )}
       </div>
@@ -117,14 +118,14 @@ export function RecommendationsPanel({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2">
-                  {onApplyOne && (
+                  {onPreviewOne && (
                     <button
                       type="button"
                       disabled={isBusy}
-                      onClick={() => onApplyOne(recommendationToOperation(rec))}
+                      onClick={() => onPreviewOne(recommendationToOperation(rec))}
                       className="inline-flex items-center justify-center rounded-full bg-[#1d1d1f] px-3.5 py-2 text-xs font-medium text-white transition hover:bg-black disabled:opacity-50"
                     >
-                      Fix Now
+                      Preview Fix
                     </button>
                   )}
                   <button

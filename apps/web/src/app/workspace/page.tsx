@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, Trash2 } from "lucide-react";
 import { ActionChoiceView } from "@/components/ActionChoiceView";
 import { Navbar, type ApiHealthState } from "@/components/Navbar";
-import { ApiError, fetchDatasetState, fetchHealth } from "@/lib/api";
-import { getLatestDatasetId } from "@/lib/recentAnalyses";
+import { ApiError, deleteDataset, fetchDatasetState, fetchHealth } from "@/lib/api";
+import { getLatestDatasetId, removeRecentAnalysis } from "@/lib/recentAnalyses";
 import { PDF_SESSION_STORAGE_KEY } from "@/app/page";
 import type { DatasetStateResponse } from "@/types/quality";
 import type { PdfUploadResponse } from "@/types/upload";
@@ -24,6 +24,23 @@ function WorkspaceContent() {
   const [pdfOnlyResult, setPdfOnlyResult] = useState<PdfUploadResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<boolean>(false);
+  const [isDeleting, setIsDeleting] = useState<boolean>(false);
+  const router = useRouter();
+
+  const handleDelete = async () => {
+    if (!datasetState) return;
+    setIsDeleting(true);
+    try {
+      await deleteDataset(datasetState.dataset_id);
+      removeRecentAnalysis(datasetState.dataset_id);
+      router.push("/");
+    } catch (error) {
+      setErrorMessage(error instanceof ApiError ? error.message : "Could not delete this dataset.");
+      setIsDeleting(false);
+      setConfirmDelete(false);
+    }
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -140,6 +157,50 @@ function WorkspaceContent() {
 
         {!isLoading && !errorMessage && (datasetState || pdfOnlyResult) && (
           <ActionChoiceView datasetState={datasetState} pdfOnlyResult={pdfOnlyResult} />
+        )}
+
+        {!isLoading && !errorMessage && datasetState && (
+          <div className="mx-auto mt-10 flex max-w-xl flex-col items-center gap-3 text-center">
+            {!confirmDelete ? (
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-[#6e6e73] hover:bg-rose-50 hover:text-rose-700"
+              >
+                <Trash2 className="size-3.5" aria-hidden="true" />
+                <span>Remove this file from DataPilot</span>
+              </button>
+            ) : (
+              <div
+                role="alertdialog"
+                aria-labelledby="delete-dataset-text"
+                className="w-full rounded-2xl border border-rose-200 bg-rose-50/70 px-4 py-3 text-sm text-rose-900"
+              >
+                <p id="delete-dataset-text">
+                  Permanently delete &ldquo;{datasetState.filename}&rdquo; and all its cleaned versions
+                  from the server? Files you already exported are not affected.
+                </p>
+                <div className="mt-3 flex justify-center gap-2">
+                  <button
+                    type="button"
+                    autoFocus
+                    onClick={() => setConfirmDelete(false)}
+                    className="rounded-full border border-black/10 bg-white px-3.5 py-1.5 text-xs font-medium text-[#1d1d1f] hover:bg-[#f5f5f7]"
+                  >
+                    Keep file
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isDeleting}
+                    onClick={handleDelete}
+                    className="rounded-full bg-rose-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+                  >
+                    {isDeleting ? "Deleting..." : "Delete permanently"}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         )}
       </main>
     </div>

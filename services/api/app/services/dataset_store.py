@@ -5,10 +5,12 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from functools import lru_cache
 from threading import Lock
+from time import monotonic
 from uuid import uuid4
 
 import pandas as pd
 
+from app.core.config import get_settings
 from app.core.exceptions import CleaningValidationError, DatasetNotFoundError
 from app.schemas.cleaning import CleaningDiffSummary, CleaningOperation, SnapshotMeta
 from app.schemas.profiling import DatasetProfileReport
@@ -37,6 +39,7 @@ class DatasetSession:
     file_size_bytes: int
     original_df: pd.DataFrame
     snapshots: list[DatasetSnapshot] = field(default_factory=list)
+    last_accessed: float = field(default_factory=monotonic)
 
     @property
     def current_snapshot(self) -> DatasetSnapshot:
@@ -60,13 +63,49 @@ class DatasetSession:
         ]
 
 
-class DatasetStore:
-    """Thread-safe bounded in-memory session store for Phase 2 profiling and cleaning."""
+def _stale_version_error(expected: int, actual: int) -> CleaningValidationError:
+    return CleaningValidationError(
+        f"The dataset changed while these steps were being prepared (expected v{expected}, now v{actual}). "
+        "Reload the page and preview the changes again.",
+        status_code=409,
+    )
 
-    def __init__(self, max_sessions: int = 20) -> None:
+
+class DatasetStore:
+    """Thread-safe bounded in-memory session store for Phase 2 profiling and cleaning.
+
+    Sessions expire after ``ttl_seconds`` without use, and can be deleted on request, so client
+    data is not kept in memory indefinitely.
+    """
+
+    def __init__(self, max_sessions: int = 20, ttl_seconds: float | None = None) -> None:
         self._max_sessions = max_sessions
+        self._ttl_seconds = ttl_seconds
         self._sessions: OrderedDict[str, DatasetSession] = OrderedDict()
         self._lock = Lock()
+
+    def _purge_expired_locked(self) -> None:
+        if self._ttl_seconds is None:
+            return
+        cutoff = monotonic() - self._ttl_seconds
+        for expired_id in [sid for sid, s in self._sessions.items() if s.last_accessed < cutoff]:
+            del self._sessions[expired_id]
+
+    def _lookup_locked(self, dataset_id: str) -> DatasetSession:
+        """Return a live session (refreshing its idle timer) or raise DatasetNotFoundError."""
+        self._purge_expired_locked()
+        session = self._sessions.get(dataset_id)
+        if session is None:
+            raise DatasetNotFoundError(dataset_id)
+        session.last_accessed = monotonic()
+        self._sessions.move_to_end(dataset_id)
+        return session
+
+    def delete_session(self, dataset_id: str) -> None:
+        """Remove a dataset and all of its snapshots from memory."""
+        with self._lock:
+            if self._sessions.pop(dataset_id, None) is None:
+                raise DatasetNotFoundError(dataset_id)
 
     def create_session(self, filename: str, file_size_bytes: int, df: pd.DataFrame) -> DatasetSession:
         dataset_id = uuid4().hex
@@ -93,6 +132,7 @@ class DatasetStore:
         )
 
         with self._lock:
+            self._purge_expired_locked()
             self._sessions[dataset_id] = session
             self._sessions.move_to_end(dataset_id)
             while len(self._sessions) > self._max_sessions:
@@ -102,20 +142,14 @@ class DatasetStore:
 
     def get_session(self, dataset_id: str) -> DatasetSession:
         with self._lock:
-            session = self._sessions.get(dataset_id)
-            if session is None:
-                raise DatasetNotFoundError(dataset_id)
-            self._sessions.move_to_end(dataset_id)
+            session = self._lookup_locked(dataset_id)
             return session
 
     def get_snapshot(
         self, dataset_id: str, version: int | None = None
     ) -> tuple[DatasetSession, DatasetSnapshot]:
         with self._lock:
-            session = self._sessions.get(dataset_id)
-            if session is None:
-                raise DatasetNotFoundError(dataset_id)
-            self._sessions.move_to_end(dataset_id)
+            session = self._lookup_locked(dataset_id)
             if version is None:
                 return session, session.current_snapshot
             for snap in session.snapshots:
@@ -133,20 +167,38 @@ class DatasetStore:
         label: str,
         diff_summary: CleaningDiffSummary,
         operations_applied: list[CleaningOperation] | None = None,
+        expected_base_version: int | None = None,
+        profile: DatasetProfileReport | None = None,
     ) -> DatasetSession:
-        with self._lock:
-            session = self._sessions.get(dataset_id)
-            if session is None:
-                raise DatasetNotFoundError(dataset_id)
+        """Append a snapshot built from ``expected_base_version``.
 
-            next_version = session.current_snapshot.version + 1
-            safe_df = cleaned_df.copy(deep=True)
+        Profiling runs outside the lock so one large dataset cannot stall every other session.
+        If another apply/undo/reset landed first, the commit is refused (409) instead of silently
+        stacking a result computed from an older version on top of newer changes.
+        """
+        with self._lock:
+            session = self._lookup_locked(dataset_id)
+            base_version = session.current_snapshot.version
+            filename = session.filename
+
+        if expected_base_version is not None and expected_base_version != base_version:
+            raise _stale_version_error(expected_base_version, base_version)
+
+        next_version = base_version + 1
+        safe_df = cleaned_df.copy(deep=True)
+        next_profile = profile
+        if next_profile is None or next_profile.version != next_version:
             next_profile = profile_dataframe(
                 safe_df,
                 dataset_id=dataset_id,
-                filename=session.filename,
+                filename=filename,
                 version=next_version,
             )
+
+        with self._lock:
+            session = self._lookup_locked(dataset_id)
+            if session.current_snapshot.version != base_version:
+                raise _stale_version_error(base_version, session.current_snapshot.version)
             snapshot = DatasetSnapshot(
                 version=next_version,
                 label=label,
@@ -162,9 +214,7 @@ class DatasetStore:
 
     def undo(self, dataset_id: str) -> tuple[DatasetSession, DatasetSnapshot]:
         with self._lock:
-            session = self._sessions.get(dataset_id)
-            if session is None:
-                raise DatasetNotFoundError(dataset_id)
+            session = self._lookup_locked(dataset_id)
             if len(session.snapshots) <= 1:
                 raise CleaningValidationError("Nothing to undo; already at the original dataset.")
             removed_snapshot = session.snapshots.pop()
@@ -172,9 +222,7 @@ class DatasetStore:
 
     def reset(self, dataset_id: str) -> tuple[DatasetSession, DatasetSnapshot]:
         with self._lock:
-            session = self._sessions.get(dataset_id)
-            if session is None:
-                raise DatasetNotFoundError(dataset_id)
+            session = self._lookup_locked(dataset_id)
             if len(session.snapshots) <= 1:
                 raise CleaningValidationError("Dataset is already at the original uploaded version.")
             previous_snapshot = session.snapshots[-1]
@@ -189,4 +237,8 @@ class DatasetStore:
 @lru_cache
 def get_dataset_store() -> DatasetStore:
     """Return the singleton DatasetStore instance."""
-    return DatasetStore()
+    settings = get_settings()
+    return DatasetStore(
+        max_sessions=settings.max_dataset_sessions,
+        ttl_seconds=settings.dataset_session_ttl_minutes * 60,
+    )

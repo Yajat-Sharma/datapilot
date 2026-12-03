@@ -2,7 +2,6 @@
 
 from typing import Literal
 
-import numpy as np
 import pandas as pd
 
 from app.core.exceptions import CleaningValidationError
@@ -13,11 +12,9 @@ from app.schemas.cleaning import (
     OperationChangeSummary,
 )
 from app.schemas.profiling import DatasetProfileReport
+from app.services import recipe_runtime as runtime
 from app.services.profiler import profile_dataframe
 from app.services.serializers import to_json_safe_cell
-
-TRUE_TOKENS = {"true", "1", "yes", "y", "t"}
-FALSE_TOKENS = {"false", "0", "no", "n", "f"}
 
 
 def _ensure_columns_exist(df: pd.DataFrame, columns: list[str]) -> list[str]:
@@ -35,7 +32,7 @@ def _ensure_columns_exist(df: pd.DataFrame, columns: list[str]) -> list[str]:
 
 def _apply_remove_duplicates(df: pd.DataFrame) -> tuple[pd.DataFrame, OperationChangeSummary]:
     before_rows = int(df.shape[0])
-    cleaned = df.drop_duplicates(keep="first").reset_index(drop=True)
+    cleaned = runtime.remove_duplicate_rows(df)
     rows_removed = before_rows - int(cleaned.shape[0])
     return cleaned, OperationChangeSummary(
         operation_type="remove_duplicates",
@@ -44,6 +41,14 @@ def _apply_remove_duplicates(df: pd.DataFrame) -> tuple[pd.DataFrame, OperationC
         rows_removed=rows_removed,
         columns_removed=0,
     )
+
+
+def _run_runtime_step(func, *args):  # type: ignore[no-untyped-def]
+    """Call a shared runtime transformation, surfacing its data-safety refusals as 400 errors."""
+    try:
+        return func(*args)
+    except ValueError as exc:
+        raise CleaningValidationError(str(exc)) from exc
 
 
 def _apply_fill_missing_numeric(
@@ -60,23 +65,8 @@ def _apply_fill_missing_numeric(
                 f"Column '{col}' is not numeric (dtype: {series.dtype}). "
                 "Convert it to numeric or use categorical filling instead."
             )
-
-        missing_count = int(series.isna().sum())
-        non_null = series.dropna()
-        if non_null.empty:
-            raise CleaningValidationError(
-                f"Cannot compute {op.strategy} for '{col}' because all values are missing."
-            )
-
-        fill_val = float(non_null.mean()) if op.strategy == "mean" else float(non_null.median())
-        if missing_count > 0:
-            if pd.api.types.is_integer_dtype(series) and not fill_val.is_integer():
-                working[col] = series.astype("float64").fillna(fill_val)
-            elif pd.api.types.is_integer_dtype(series):
-                working[col] = series.fillna(int(fill_val))
-            else:
-                working[col] = series.fillna(fill_val)
-            total_changed += missing_count
+        total_changed += int(series.isna().sum())
+        working[col] = _run_runtime_step(runtime.fill_missing_numeric, series, op.strategy)
 
     return working, OperationChangeSummary(
         operation_type="fill_missing_numeric",
@@ -100,25 +90,10 @@ def _apply_fill_missing_categorical(
             raise CleaningValidationError(
                 f"Column '{col}' is numeric; use fill_missing_numeric instead."
             )
-
-        missing_count = int(series.isna().sum())
-        if op.strategy == "mode":
-            modes = series.dropna().mode()
-            if modes.empty:
-                raise CleaningValidationError(
-                    f"Cannot compute mode for '{col}' because all values are missing."
-                )
-            fill_val = modes.iloc[0]
-        else:
-            fill_val = op.custom_value
-
-        if missing_count > 0:
-            if pd.api.types.is_bool_dtype(series) and not isinstance(fill_val, (bool, np.bool_)):
-                # Convert nullable/object column safely when filling bool with custom text.
-                working[col] = series.astype(object).fillna(fill_val)
-            else:
-                working[col] = series.fillna(fill_val)
-            total_changed += missing_count
+        total_changed += int(series.isna().sum())
+        working[col] = _run_runtime_step(
+            runtime.fill_missing_categorical, series, op.strategy, op.custom_value
+        )
 
     strategy_label = f"'{op.custom_value}'" if op.strategy == "custom" else "mode"
     return working, OperationChangeSummary(
@@ -149,6 +124,14 @@ def _apply_remove_columns(
     )
 
 
+def _count_changed_text_cells(before: pd.Series, after: pd.Series) -> int:
+    return sum(
+        1
+        for old, new in zip(before.tolist(), after.tolist())
+        if isinstance(old, str) and old != new
+    )
+
+
 def _apply_trim_whitespace(
     df: pd.DataFrame, op: CleaningOperation
 ) -> tuple[pd.DataFrame, OperationChangeSummary]:
@@ -160,24 +143,15 @@ def _apply_trim_whitespace(
                     f"Column '{col}' is not a text column and cannot be whitespace-trimmed."
                 )
     else:
-        target_cols = [
-            str(col)
-            for col in df.columns
-            if not pd.api.types.is_numeric_dtype(df[col])
-            and not pd.api.types.is_bool_dtype(df[col])
-            and not pd.api.types.is_datetime64_any_dtype(df[col])
-        ]
+        target_cols = runtime.default_text_columns(df)
 
     working = df.copy(deep=True)
     cells_changed = 0
 
     for col in target_cols:
-        before_vals = working[col].tolist()
-        after_vals = [val.strip() if isinstance(val, str) else val for val in before_vals]
-        cells_changed += sum(
-            1 for old, new in zip(before_vals, after_vals) if isinstance(old, str) and old != new
-        )
-        working[col] = pd.Series(after_vals, index=working.index, dtype=working[col].dtype)
+        trimmed = runtime.trim_whitespace(working[col])
+        cells_changed += _count_changed_text_cells(working[col], trimmed)
+        working[col] = trimmed
 
     scope_label = ", ".join(target_cols) if target_cols else "no text columns"
     return working, OperationChangeSummary(
@@ -201,30 +175,21 @@ def _apply_standardize_text_case(
 
     working = df.copy(deep=True)
     cells_changed = 0
-
-    def _transform(val: object) -> object:
-        if not isinstance(val, str):
-            return val
-        if op.case_style == "lower":
-            return val.lower()
-        if op.case_style == "upper":
-            return val.upper()
-        return val.title()
+    case_style = op.case_style or "most_frequent"
 
     for col in target_cols:
-        before_vals = working[col].tolist()
-        after_vals = [_transform(val) for val in before_vals]
-        cells_changed += sum(
-            1 for old, new in zip(before_vals, after_vals) if isinstance(old, str) and old != new
-        )
-        working[col] = pd.Series(after_vals, index=working.index, dtype=working[col].dtype)
+        standardized = runtime.standardize_text_case(working[col], case_style)
+        cells_changed += _count_changed_text_cells(working[col], standardized)
+        working[col] = standardized
 
+    action = (
+        "Merged case variants to each group's most common spelling"
+        if case_style == "most_frequent"
+        else f"Standardized casing ({case_style})"
+    )
     return working, OperationChangeSummary(
         operation_type="standardize_text_case",
-        description=(
-            f"Standardized casing ({op.case_style}) in {cells_changed} cell(s) "
-            f"across {', '.join(target_cols)}"
-        ),
+        description=f"{action} in {cells_changed} cell(s) across {', '.join(target_cols)}",
         cells_changed=cells_changed,
         rows_removed=0,
         columns_removed=0,
@@ -286,40 +251,6 @@ def _compute_column_drift(
     return drifts
 
 
-def _convert_boolean_series(series: pd.Series, col_name: str) -> pd.Series:
-    has_nulls = bool(series.isna().any())
-    converted: list[bool | object] = []
-    invalid_samples: list[str] = []
-
-    for val in series.tolist():
-        if pd.isna(val):
-            converted.append(pd.NA)
-            continue
-        if isinstance(val, (bool, np.bool_)):
-            converted.append(bool(val))
-            continue
-        if isinstance(val, (int, np.integer)) and val in (0, 1):
-            converted.append(bool(val))
-            continue
-        token = str(val).strip().lower()
-        if token in TRUE_TOKENS:
-            converted.append(True)
-        elif token in FALSE_TOKENS:
-            converted.append(False)
-        else:
-            if len(invalid_samples) < 3:
-                invalid_samples.append(repr(val))
-            converted.append(pd.NA)
-
-    if invalid_samples:
-        raise CleaningValidationError(
-            f"Cannot convert '{col_name}' to boolean without dropping data. "
-            f"Invalid value(s): {', '.join(invalid_samples)}."
-        )
-
-    return pd.Series(converted, index=series.index, dtype="boolean" if has_nulls else "bool")
-
-
 def _apply_convert_dtype(
     df: pd.DataFrame, op: CleaningOperation
 ) -> tuple[pd.DataFrame, OperationChangeSummary]:
@@ -327,57 +258,7 @@ def _apply_convert_dtype(
     target = op.target_dtype
     working = df.copy(deep=True)
     series = working[col]
-    non_null_mask = series.notna()
-    has_nulls = bool(series.isna().any())
-
-    if target in ("integer", "float"):
-        prepared = series.apply(lambda v: v.strip() if isinstance(v, str) else v)
-        parsed = pd.to_numeric(prepared, errors="coerce")
-        invalid_mask = non_null_mask & parsed.isna()
-        if bool(invalid_mask.any()):
-            samples = [repr(v) for v in series[invalid_mask].head(3).tolist()]
-            raise CleaningValidationError(
-                f"Cannot convert '{col}' to {target} without dropping data. "
-                f"Unparseable value(s): {', '.join(samples)}."
-            )
-
-        non_na_vals = parsed.dropna()
-        if not non_na_vals.empty and bool(np.isinf(non_na_vals.to_numpy(dtype=float)).any()):
-            raise CleaningValidationError(f"Column '{col}' contains infinite values.")
-
-        if target == "integer":
-            fractional_mask = non_null_mask & ((parsed % 1) != 0)
-            if bool(fractional_mask.any()):
-                samples = [repr(v) for v in series[fractional_mask].head(3).tolist()]
-                raise CleaningValidationError(
-                    f"Cannot convert '{col}' to integer because decimal values exist: "
-                    f"{', '.join(samples)}."
-                )
-            working[col] = parsed.astype("Int64" if has_nulls else "int64")
-        else:
-            working[col] = parsed.astype("float64")
-
-    elif target == "boolean":
-        working[col] = _convert_boolean_series(series, col)
-
-    elif target == "datetime":
-        prepared = series.apply(lambda v: v.strip() if isinstance(v, str) else v)
-        parsed = pd.to_datetime(prepared, errors="coerce")
-        invalid_mask = non_null_mask & parsed.isna()
-        if bool(invalid_mask.any()):
-            samples = [repr(v) for v in series[invalid_mask].head(3).tolist()]
-            raise CleaningValidationError(
-                f"Cannot convert '{col}' to datetime without dropping data. "
-                f"Invalid date value(s): {', '.join(samples)}."
-            )
-        working[col] = parsed
-
-    elif target == "string":
-        converted = [None if pd.isna(v) else str(v) for v in series.tolist()]
-        working[col] = pd.Series(converted, index=working.index, dtype="object")
-
-    else:
-        raise CleaningValidationError(f"Unsupported target dtype '{target}'.")
+    working[col] = _run_runtime_step(runtime.convert_dtype, series, target)
 
     # Count exact cells whose serialized value changed.
     before_cells = [to_json_safe_cell(v) for v in series.tolist()]

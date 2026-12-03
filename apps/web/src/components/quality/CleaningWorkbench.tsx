@@ -23,6 +23,8 @@ interface CleaningWorkbenchProps {
   onClearQueue: () => void;
   onPreview: () => void;
   onApply: () => void;
+  /** True only when the current queue is exactly what was last previewed. */
+  canApply: boolean;
   onUndo: () => void;
   onReset: () => void;
 }
@@ -46,7 +48,9 @@ function describeOperation(op: CleaningOperation): string {
         ? `Trim whitespace in ${op.columns.join(", ")}`
         : "Trim whitespace in all text columns";
     case "standardize_text_case":
-      return `Standardize text case (${op.case_style ?? "title"}) in ${op.columns.join(", ")}`;
+      return op.case_style === "most_frequent" || !op.case_style
+        ? `Merge case variants to the most common spelling in ${op.columns.join(", ")}`
+        : `Standardize text case (${op.case_style}) in ${op.columns.join(", ")}`;
   }
 }
 
@@ -62,9 +66,11 @@ export function CleaningWorkbench({
   onClearQueue,
   onPreview,
   onApply,
+  canApply,
   onUndo,
   onReset,
 }: CleaningWorkbenchProps) {
+  const [confirmReset, setConfirmReset] = useState<boolean>(false);
   const [opType, setOpType] = useState<CleaningOperationType>("remove_duplicates");
   const [selectedColumn, setSelectedColumn] = useState<string>(columns[0]?.name ?? "");
   const [numericStrategy, setNumericStrategy] = useState<"mean" | "median">("median");
@@ -72,7 +78,7 @@ export function CleaningWorkbench({
   const [customValue, setCustomValue] = useState<string>("Unknown");
   const [targetDtype, setTargetDtype] = useState<TargetDtype>("float");
   const [trimAllText, setTrimAllText] = useState<boolean>(true);
-  const [caseStyle, setCaseStyle] = useState<TextCaseStyle>("title");
+  const [caseStyle, setCaseStyle] = useState<TextCaseStyle>("most_frequent");
   const [showBuilder, setShowBuilder] = useState<boolean>(false);
   const [showHistory, setShowHistory] = useState<boolean>(false);
 
@@ -169,7 +175,9 @@ export function CleaningWorkbench({
           <button
             type="button"
             disabled={!canUndo || isBusy}
-            onClick={onReset}
+            aria-expanded={confirmReset}
+            aria-controls="reset-confirmation"
+            onClick={() => setConfirmReset(true)}
             className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-[#fbfbfd] px-3.5 py-1.5 text-xs font-medium text-[#1d1d1f] transition hover:bg-[#f5f5f7] disabled:cursor-not-allowed disabled:opacity-45"
           >
             <RotateCcw className="size-3.5" aria-hidden="true" />
@@ -177,6 +185,41 @@ export function CleaningWorkbench({
           </button>
         </div>
       </div>
+
+      {confirmReset && canUndo && (
+        <div
+          id="reset-confirmation"
+          role="alertdialog"
+          aria-labelledby="reset-confirmation-text"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50/70 px-4 py-3 text-sm text-rose-900"
+        >
+          <p id="reset-confirmation-text">
+            Discard all {Math.max(history.length - 1, 0)} cleaning version(s) and return to the
+            original upload? This can&apos;t be undone.
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              autoFocus
+              onClick={() => setConfirmReset(false)}
+              className="rounded-full border border-black/10 bg-white px-3.5 py-1.5 text-xs font-medium text-[#1d1d1f] hover:bg-[#f5f5f7]"
+            >
+              Keep versions
+            </button>
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => {
+                setConfirmReset(false);
+                onReset();
+              }}
+              className="rounded-full bg-rose-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+            >
+              Reset to original
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Add operation form */}
       {showBuilder && (
@@ -321,6 +364,7 @@ export function CleaningWorkbench({
               onChange={(e) => setCaseStyle(e.target.value as TextCaseStyle)}
               className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-sm text-[#1d1d1f]"
             >
+              <option value="most_frequent">Most common spelling (USA, usa → USA)</option>
               <option value="title">Title Case (e.g. North America)</option>
               <option value="lower">lowercase</option>
               <option value="upper">UPPERCASE</option>
@@ -393,7 +437,8 @@ export function CleaningWorkbench({
 
             <button
               type="button"
-              disabled={isBusy}
+              disabled={isBusy || !canApply}
+              aria-describedby={canApply ? undefined : "apply-requires-preview"}
               onClick={onApply}
               className="inline-flex items-center gap-2 rounded-full bg-[#0071e3] px-5 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-[#0077ed] disabled:cursor-not-allowed disabled:opacity-45"
             >
@@ -401,6 +446,11 @@ export function CleaningWorkbench({
               <span>Apply Cleaning</span>
             </button>
           </div>
+          {!canApply && (
+            <p id="apply-requires-preview" className="mt-2 text-xs text-[#6e6e73]">
+              Preview these changes first. Apply unlocks once you&apos;ve seen their impact.
+            </p>
+          )}
         </div>
       )}
 

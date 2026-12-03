@@ -161,8 +161,10 @@ cd services\api
 uv venv .venv
 uv pip install -e ".[dev]"
 
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8001
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
+
+The defaults in the root `.env.example` (port 8000, CORS for `http://localhost:3000`) match these commands. Uploaded datasets are held in memory only: they expire after `DATASET_SESSION_TTL_MINUTES` idle minutes (default 240), at most `MAX_DATASET_SESSIONS` (default 20) are kept, and the workspace's *Remove this file* button deletes one immediately.
 
 ### 2. Start the Frontend
 
@@ -172,16 +174,16 @@ Open another terminal:
 cd apps\web
 
 npm install
-npm run dev -- --port 3001
+npm run dev
 ```
 
 Open:
 
-http://localhost:3001
+http://localhost:3000
 
 Backend health check:
 
-http://127.0.0.1:8001/health
+http://127.0.0.1:8000/health
 
 ## Running Tests
 

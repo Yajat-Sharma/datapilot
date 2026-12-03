@@ -10,7 +10,8 @@ export function loadRecentAnalyses(): RecentAnalysisRecord[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed;
+    // Older entries stored sample rows of client data; never hand those back out.
+    return parsed.map((item: RecentAnalysisRecord) => ({ ...item, preview_rows: [] }));
   } catch {
     return [];
   }
@@ -18,8 +19,11 @@ export function loadRecentAnalyses(): RecentAnalysisRecord[] {
 
 export function saveRecentAnalysis(upload: UploadPreviewResponse): RecentAnalysisRecord[] {
   const existing = loadRecentAnalyses();
+  // Only metadata is kept in browser storage: client data rows stay on the server, which
+  // expires them, instead of persisting indefinitely on this device.
   const nextRecord: RecentAnalysisRecord = {
     ...upload,
+    preview_rows: [],
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     uploaded_at: new Date().toISOString(),
   };
@@ -44,6 +48,16 @@ export function saveRecentAnalysis(upload: UploadPreviewResponse): RecentAnalysi
   }
 
   return updated;
+}
+
+export function removeRecentAnalysis(datasetId: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const remaining = loadRecentAnalyses().filter((item) => item.dataset_id !== datasetId);
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(remaining));
+  } catch {
+    // Ignore storage access errors.
+  }
 }
 
 export function clearRecentAnalyses(): void {
