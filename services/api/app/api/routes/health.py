@@ -15,5 +15,8 @@ async def health_check(settings: Settings = Depends(get_settings)) -> HealthResp
         status="ok",
         service=settings.app_name,
         version=settings.app_version,
-        max_upload_mb=settings.max_upload_size_mb,
+        max_upload_mb=settings.free_max_upload_mb,
+        pro_max_upload_mb=settings.pro_max_upload_mb,
+        auth_enabled=settings.auth_enabled,
+        billing_enabled=settings.billing_enabled,
     )

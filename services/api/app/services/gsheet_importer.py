@@ -16,7 +16,7 @@ from fastapi import status
 from fastapi.concurrency import run_in_threadpool
 
 from app.core.config import Settings
-from app.core.exceptions import CSVValidationError
+from app.core.exceptions import CSVValidationError, FileTooLargeError
 from app.schemas.upload import UploadPreviewResponse
 from app.services.csv_processor import _parse_csv_and_store
 
@@ -127,9 +127,8 @@ async def _download_csv(export_url: str, target: Path, max_bytes: int) -> tuple[
                         total += len(chunk)
                         if total > max_bytes:
                             max_mb = max_bytes // (1024 * 1024)
-                            raise CSVValidationError(
+                            raise FileTooLargeError(
                                 f"This sheet is bigger than the {max_mb} MB limit.",
-                                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
                             )
                         buffer.write(chunk)
                 if total == 0:

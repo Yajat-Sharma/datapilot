@@ -12,7 +12,10 @@ class HealthResponse(BaseModel):
     status: str = Field(examples=["ok"])
     service: str = Field(examples=["DataPilot API"])
     version: str = Field(examples=["0.1.0"])
-    max_upload_mb: int = Field(examples=[10])
+    max_upload_mb: int = Field(examples=[10], description="Free plan upload limit")
+    pro_max_upload_mb: int = Field(examples=[25])
+    auth_enabled: bool = False
+    billing_enabled: bool = False
 
 
 class UploadPreviewResponse(BaseModel):

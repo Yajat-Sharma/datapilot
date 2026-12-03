@@ -18,6 +18,8 @@ import type {
   PdfUploadResponse,
   UploadPreviewResponse,
 } from "@/types/upload";
+import type { CheckoutResponse, MeResponse } from "@/types/account";
+import { getAuthHeader } from "@/lib/supabase";
 
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") || "http://127.0.0.1:8000";
@@ -68,6 +70,15 @@ async function safeFetch(input: string, init?: RequestInit): Promise<Response> {
   }
 }
 
+/** Same as safeFetch, plus the signed-in user's token so the API applies their plan. */
+async function authedFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  for (const [name, value] of Object.entries(await getAuthHeader())) {
+    if (!headers.has(name)) headers.set(name, value);
+  }
+  return safeFetch(input, { ...init, headers });
+}
+
 export async function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
   const response = await safeFetch(`${API_BASE_URL}/health`, {
     method: "GET",
@@ -84,7 +95,7 @@ export async function uploadCsvFile(
   const formData = new FormData();
   formData.append("file", file);
 
-  const response = await safeFetch(`${API_BASE_URL}/api/upload`, {
+  const response = await authedFetch(`${API_BASE_URL}/api/upload`, {
     method: "POST",
     body: formData,
     signal,
@@ -100,7 +111,7 @@ export async function listExcelSheets(
 ): Promise<ExcelSheetListResponse> {
   const formData = new FormData();
   formData.append("file", file);
-  const response = await safeFetch(`${API_BASE_URL}/api/upload/excel/sheets`, {
+  const response = await authedFetch(`${API_BASE_URL}/api/upload/excel/sheets`, {
     method: "POST",
     body: formData,
     signal,
@@ -116,7 +127,7 @@ export async function uploadExcelFile(
   const formData = new FormData();
   formData.append("file", file);
   if (sheet) formData.append("sheet", sheet);
-  const response = await safeFetch(`${API_BASE_URL}/api/upload/excel`, {
+  const response = await authedFetch(`${API_BASE_URL}/api/upload/excel`, {
     method: "POST",
     body: formData,
     signal,
@@ -128,7 +139,7 @@ export async function importGoogleSheet(
   url: string,
   signal?: AbortSignal
 ): Promise<UploadPreviewResponse> {
-  const response = await safeFetch(`${API_BASE_URL}/api/import/google-sheet`, {
+  const response = await authedFetch(`${API_BASE_URL}/api/import/google-sheet`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({ url }),
@@ -141,7 +152,7 @@ export async function uploadPdfFile(file: File, signal?: AbortSignal): Promise<P
   const formData = new FormData();
   formData.append("file", file);
 
-  const response = await safeFetch(`${API_BASE_URL}/api/upload/pdf`, {
+  const response = await authedFetch(`${API_BASE_URL}/api/upload/pdf`, {
     method: "POST",
     body: formData,
     signal,
@@ -472,4 +483,24 @@ export function splitFilename(filename: string): { stem: string; ext: string } {
     stem: filename.slice(0, dotIndex),
     ext: filename.slice(dotIndex),
   };
+}
+
+/** The signed-in user's plan and limits. */
+export async function fetchMe(signal?: AbortSignal): Promise<MeResponse> {
+  const response = await authedFetch(`${API_BASE_URL}/api/me`, {
+    method: "GET",
+    signal,
+    headers: { Accept: "application/json" },
+  });
+  return parseApiResponse<MeResponse>(response, "Couldn't load your account");
+}
+
+/** Starts a Lemon Squeezy checkout for Pro and returns the URL to send the browser to. */
+export async function startCheckout(): Promise<string> {
+  const response = await authedFetch(`${API_BASE_URL}/api/billing/checkout`, {
+    method: "POST",
+    headers: { Accept: "application/json" },
+  });
+  const data = await parseApiResponse<CheckoutResponse>(response, "Couldn't start the checkout");
+  return data.url;
 }

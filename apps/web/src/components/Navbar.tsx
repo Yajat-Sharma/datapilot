@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Layers, Menu } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { AccountNav } from "@/components/account/AccountNav";
 
 export type ApiHealthState = "checking" | "online" | "offline";
 
@@ -178,6 +179,7 @@ export function Navbar({
         </Link>
 
         <div className="flex items-center gap-3">
+          <AccountNav />
           {variant === "minimal" ? (
             <ThemeToggle />
           ) : (

@@ -4,7 +4,11 @@ export interface HealthResponse {
   status: string;
   service: string;
   version: string;
+  /** Free plan limit. */
   max_upload_mb: number;
+  pro_max_upload_mb?: number;
+  auth_enabled?: boolean;
+  billing_enabled?: boolean;
 }
 
 export interface UploadPreviewResponse {

@@ -35,7 +35,7 @@ No account, no setup. Uploads are kept in memory for a limited time and can be d
 
 ## How it works
 
-1. **Upload** a CSV, an Excel workbook (.xlsx: pick the sheet, title rows above the table are skipped) or a PDF with tables, up to 25 MB. Or paste a Google Sheets link shared as "Anyone with the link". No file handy? Use **Try a sample file**.
+1. **Upload** a CSV, an Excel workbook (.xlsx: pick the sheet, title rows above the table are skipped) or a PDF with tables: up to 10 MB free, or 25 MB with Pro ($7/month). Or paste a Google Sheets link shared as "Anyone with the link". No file handy? Use **Try a sample file**.
 2. **Choose** what you want: clean the data, explore it, or open the dashboard.
 3. **Preview** each fix and apply the ones you want.
 4. **Export** the clean file, a report or a reusable recipe.

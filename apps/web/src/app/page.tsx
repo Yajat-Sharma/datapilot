@@ -30,8 +30,16 @@ import {
 } from "@/lib/recentAnalyses";
 import type { ExcelSheetInfo, RecentAnalysisRecord } from "@/types/upload";
 import { createSampleCsvFile } from "@/lib/sampleData";
+import { planUploadLimit, useAccount } from "@/lib/account";
+import { SiteFooter } from "@/components/SiteFooter";
 
-const DEFAULT_MAX_UPLOAD_MB = 25;
+// Free plan limit until /health answers; Pro raises it (see useAccount).
+const DEFAULT_MAX_UPLOAD_MB = 10;
+const DEFAULT_PRO_MAX_UPLOAD_MB = 25;
+
+function sizeLimitMessage(limitMb: number): string {
+  return `File exceeds the ${limitMb} MB upload limit.`;
+}
 
 /** What the user asked to analyze: a local file (and, for Excel, a sheet) or a Google Sheets link. */
 type AnalysisSource =
@@ -53,7 +61,16 @@ export const PDF_SESSION_STORAGE_KEY = "datapilot_last_pdf_text_v1";
 export default function HomePage() {
   const router = useRouter();
   const [apiHealth, setApiHealth] = useState<ApiHealthState>("checking");
-  const [maxUploadMb, setMaxUploadMb] = useState<number>(DEFAULT_MAX_UPLOAD_MB);
+  const [freeMaxUploadMb, setFreeMaxUploadMb] = useState<number>(DEFAULT_MAX_UPLOAD_MB);
+  const [proMaxUploadMb, setProMaxUploadMb] = useState<number>(DEFAULT_PRO_MAX_UPLOAD_MB);
+  const [billingEnabled, setBillingEnabled] = useState(false);
+  const account = useAccount();
+  // Signed in but plan not loaded yet: let the server decide rather than block a Pro user.
+  const maxUploadMb =
+    account.status === "signed-in" && !account.me
+      ? proMaxUploadMb
+      : planUploadLimit(account, freeMaxUploadMb);
+  const canUpgrade = billingEnabled && account.status !== "disabled" && account.me?.plan !== "pro";
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [intakeError, setIntakeError] = useState<string | null>(null);
@@ -99,8 +116,12 @@ export default function HomePage() {
       .then((health) => {
         setApiHealth(health.status === "ok" ? "online" : "offline");
         if (typeof health.max_upload_mb === "number" && health.max_upload_mb > 0) {
-          setMaxUploadMb(health.max_upload_mb);
+          setFreeMaxUploadMb(health.max_upload_mb);
         }
+        if (typeof health.pro_max_upload_mb === "number" && health.pro_max_upload_mb > 0) {
+          setProMaxUploadMb(health.pro_max_upload_mb);
+        }
+        setBillingEnabled(Boolean(health.billing_enabled));
       })
       .catch((error) => {
         if (error instanceof DOMException && error.name === "AbortError") return;
@@ -123,7 +144,7 @@ export default function HomePage() {
     }
     const maxBytes = maxUploadMb * 1024 * 1024;
     if (file.size > maxBytes) {
-      return `File exceeds the ${maxUploadMb} MB upload limit.`;
+      return sizeLimitMessage(maxUploadMb);
     }
     return null;
   };
@@ -375,6 +396,11 @@ export default function HomePage() {
             sheetsLoading={sheetsLoading}
             onSelectSheet={setSelectedSheet}
             onImportSheetLink={handleImportSheetLink}
+            upgradeOffer={
+              canUpgrade && intakeError === sizeLimitMessage(maxUploadMb) && proMaxUploadMb > maxUploadMb
+                ? { proMaxMb: proMaxUploadMb }
+                : null
+            }
           />
           {recentItems.length > 0 && !selectedFile && (
             <div className="mt-16">
@@ -435,6 +461,7 @@ export default function HomePage() {
           />
         )}
       </main>
+      <SiteFooter />
     </div>
   );
 }

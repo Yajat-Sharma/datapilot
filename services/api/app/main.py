@@ -3,6 +3,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.routes.account import router as account_router
 from app.api.routes.contracts import router as contracts_router
 from app.api.routes.datasets import router as datasets_router
 from app.api.routes.eda import router as eda_router
@@ -36,6 +37,7 @@ def create_app() -> FastAPI:
     app.include_router(datasets_router)
     app.include_router(eda_router)
     app.include_router(contracts_router)
+    app.include_router(account_router)
 
     return app
 

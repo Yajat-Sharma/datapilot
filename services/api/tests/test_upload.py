@@ -83,7 +83,7 @@ def test_upload_rejects_malformed_csv() -> None:
 
 
 def test_upload_enforces_size_limit() -> None:
-    small_settings = Settings(max_upload_size_mb=1)
+    small_settings = Settings(free_max_upload_mb=1)
     app.dependency_overrides[get_settings] = lambda: small_settings
     try:
         oversized = b"a,b\n" + (b"1234567890,abcdefghij\n" * 60000)

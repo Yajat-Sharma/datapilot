@@ -13,8 +13,12 @@ class Settings(BaseSettings):
     api_host: str = "127.0.0.1"
     api_port: int = 8000
 
-    # Maximum upload size in megabytes, for CSV, Excel, PDF and Google Sheets imports.
-    max_upload_size_mb: int = Field(default=25, ge=1, le=500)
+    # Upload size limits in megabytes (CSV, Excel, PDF and Google Sheets imports), per plan.
+    # Anyone without Pro, signed in or not, gets the free limit.
+    free_max_upload_mb: int = Field(default=10, ge=1, le=500)
+    pro_max_upload_mb: int = Field(default=25, ge=1, le=500)
+    # Set per request from the caller's plan (see app/api/deps.py); never configure this directly.
+    request_upload_limit_mb: int | None = Field(default=None, ge=1, le=500)
 
     # Number of rows returned in the upload preview.
     preview_row_limit: int = Field(default=10, ge=1, le=100)
@@ -34,11 +38,44 @@ class Settings(BaseSettings):
     ai_model: str = "gpt-4o-mini"
     ai_timeout_seconds: float = Field(default=8.0, ge=1.0, le=30.0)
 
+    # Accounts (Supabase Auth + Postgres). Leave unset to run without accounts: everyone is Free.
+    supabase_url: str | None = None
+    supabase_service_role_key: str | None = None
+    # Only for projects still signing tokens with the legacy shared secret (HS256).
+    # Without it, tokens are checked against the project's public JWKS keys.
+    supabase_jwt_secret: str | None = None
+
+    # Pro subscriptions (Lemon Squeezy). Leave unset to hide upgrades.
+    lemonsqueezy_api_key: str | None = None
+    lemonsqueezy_store_id: str | None = None
+    lemonsqueezy_variant_id: str | None = None
+    lemonsqueezy_webhook_secret: str | None = None
+    # Public URL of the web app, used for the post-checkout redirect.
+    app_public_url: str = "http://localhost:3000"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @property
+    def max_upload_size_mb(self) -> int:
+        """Upload limit in force for this request (the free limit unless a plan raised it)."""
+        return self.request_upload_limit_mb or self.free_max_upload_mb
+
+    @property
+    def auth_enabled(self) -> bool:
+        return bool(self.supabase_url and self.supabase_service_role_key)
+
+    @property
+    def billing_enabled(self) -> bool:
+        return self.auth_enabled and bool(
+            self.lemonsqueezy_api_key
+            and self.lemonsqueezy_store_id
+            and self.lemonsqueezy_variant_id
+            and self.lemonsqueezy_webhook_secret
+        )
 
     @property
     def max_upload_size_bytes(self) -> int:

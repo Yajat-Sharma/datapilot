@@ -13,6 +13,13 @@ class CSVValidationError(Exception):
         super().__init__(message)
 
 
+class FileTooLargeError(CSVValidationError):
+    """Raised when an upload or import is over the caller's plan limit."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, status_code=status.HTTP_413_CONTENT_TOO_LARGE)
+
+
 class DatasetNotFoundError(Exception):
     """Raised when a requested dataset_id does not exist or was evicted."""
 

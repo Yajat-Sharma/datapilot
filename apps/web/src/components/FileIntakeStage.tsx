@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   AlertCircle,
@@ -78,6 +79,8 @@ interface FileIntakeStageProps {
   maxUploadMb: number;
   selectedFile: File | null;
   errorMessage: string | null;
+  /** Shown under a file-size error when Pro would accept the file. */
+  upgradeOffer?: { proMaxMb: number } | null;
   isLaunching?: boolean;
   onSelectFile: (file: File | null) => void;
   onClearError: () => void;
@@ -98,6 +101,7 @@ export function FileIntakeStage({
   maxUploadMb,
   selectedFile,
   errorMessage,
+  upgradeOffer = null,
   isLaunching = false,
   onSelectFile,
   onClearError,
@@ -626,6 +630,13 @@ export function FileIntakeStage({
             <div className="min-w-0 flex-1">
               <p className="font-medium">Unable to stage file</p>
               <p className="mt-0.5 text-rose-800">{errorMessage}</p>
+              {upgradeOffer ? (
+                <p className="mt-1.5">
+                  <Link href="/pricing" className="font-medium text-rose-900 underline underline-offset-4 hover:no-underline">
+                    Upgrade to Pro for files up to {upgradeOffer.proMaxMb} MB
+                  </Link>
+                </p>
+              ) : null}
             </div>
             <button
               type="button"

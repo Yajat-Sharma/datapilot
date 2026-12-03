@@ -109,7 +109,7 @@ def test_html_response_is_treated_as_private(google) -> None:
 def test_oversized_sheet_is_rejected(google, monkeypatch) -> None:
     from app.core.config import Settings, get_settings
 
-    app.dependency_overrides[get_settings] = lambda: Settings(max_upload_size_mb=1)
+    app.dependency_overrides[get_settings] = lambda: Settings(free_max_upload_mb=1)
     try:
         big = b"a\n" + b"x" * (1024 * 1024 + 10) + b"\n"
         google(lambda request: httpx.Response(200, content=big, headers={"content-type": "text/csv"}))

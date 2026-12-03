@@ -19,7 +19,7 @@ from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
 
 from app.core.config import Settings
-from app.core.exceptions import CSVValidationError
+from app.core.exceptions import CSVValidationError, FileTooLargeError
 from app.schemas.upload import ExcelSheetInfo, ExcelSheetListResponse, UploadPreviewResponse
 from app.services.dataset_store import get_dataset_store
 from app.services.serializers import dataframe_to_preview_rows
@@ -81,9 +81,8 @@ async def _write_temp_excel(upload_file: UploadFile, temp_path: Path, max_bytes:
             total_bytes += len(chunk)
             if total_bytes > max_bytes:
                 max_mb = max_bytes // (1024 * 1024)
-                raise CSVValidationError(
+                raise FileTooLargeError(
                     f"File exceeds the {max_mb} MB upload limit.",
-                    status_code=status.HTTP_413_CONTENT_TOO_LARGE,
                 )
             buffer.write(chunk)
 

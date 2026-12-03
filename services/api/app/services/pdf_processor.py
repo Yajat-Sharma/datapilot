@@ -10,7 +10,7 @@ from fastapi import UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 
 from app.core.config import Settings
-from app.core.exceptions import CSVValidationError
+from app.core.exceptions import CSVValidationError, FileTooLargeError
 from app.schemas.upload import PdfUploadResponse
 from app.services.dataset_store import get_dataset_store
 from app.services.type_inference import infer_column_types
@@ -72,9 +72,8 @@ async def _write_temp_pdf(upload_file: UploadFile, temp_path: Path, max_bytes: i
             total_bytes += len(chunk)
             if total_bytes > max_bytes:
                 max_mb = max_bytes // (1024 * 1024)
-                raise CSVValidationError(
+                raise FileTooLargeError(
                     f"File exceeds the {max_mb} MB upload limit.",
-                    status_code=status.HTTP_413_CONTENT_TOO_LARGE,
                 )
             buffer.write(chunk)
 
