@@ -2,9 +2,9 @@
 
 # DataPilot
 
-**Turn a messy spreadsheet into clean data and clear answers.**
+**Clean up a messy spreadsheet. No prompts needed.**
 
-Upload a CSV, an Excel workbook or a PDF with tables, or paste a Google Sheets link. DataPilot finds the problems, lets you fix them with a preview and an undo button, and shows you what the numbers say.
+Drop a CSV, an Excel workbook or a PDF with tables, or paste a Google Sheets link. DataPilot finds the problems, lets you fix them with a preview and an undo button, works the same way every time, and shows you what the numbers say. Your file never goes to an AI.
 
 [**Try it live →**](https://datapilot-huog.vercel.app/)
 

@@ -16,13 +16,13 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "DataPilot — Turn messy spreadsheets into clean data and clear answers",
+  title: "DataPilot — Clean up a messy spreadsheet. No prompts needed.",
   description:
-    "Upload a CSV or a PDF with tables. DataPilot finds quality issues, lets you fix them with a preview and undo, and charts what the numbers say. No account needed.",
+    "Drop a CSV, Excel workbook or PDF, or paste a Google Sheets link. DataPilot finds the problems, previews every fix with undo, and works the same way every time. Your file never goes to an AI.",
   openGraph: {
-    title: "DataPilot — clean data and clear answers from a messy spreadsheet",
+    title: "DataPilot — clean up a messy spreadsheet, no prompts needed",
     description:
-      "Upload a CSV or PDF, fix quality issues with a preview and undo, and explore what your data says.",
+      "Drop a spreadsheet, see every problem, preview each fix with undo. Same steps every time, and your file never goes to an AI.",
     type: "website",
   },
 };

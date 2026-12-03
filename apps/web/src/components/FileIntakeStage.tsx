@@ -222,11 +222,13 @@ export function FileIntakeStage({
           tabIndex={-1}
           className="max-w-2xl text-4xl font-semibold leading-[1.06] tracking-[-0.03em] text-balance text-[var(--ink-primary)] sm:text-5xl xl:text-[3.25rem]"
         >
-          Turn a messy spreadsheet into clean data and clear answers.
+          Clean up a messy spreadsheet.{" "}
+          <span className="block text-[var(--accent-ink)]">No prompts needed.</span>
         </h1>
         <p className="mt-4 max-w-lg text-base leading-relaxed text-pretty text-[var(--ink-secondary)] sm:text-lg">
-          Upload a CSV, an Excel workbook or a PDF with tables, or paste a Google Sheets link.
-          DataPilot tidies it up, checks its quality and charts what the numbers say.
+          Drop a CSV, Excel workbook or PDF, or paste a Google Sheets link. DataPilot finds the
+          problems, shows every fix before it’s applied and works the same way every time. Your
+          file never goes to an AI.
         </p>
       </div>
 
