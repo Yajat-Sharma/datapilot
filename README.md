@@ -54,8 +54,8 @@ Google Lighthouse on the live home page (December 2026):
 
 | | Performance | Accessibility | Best Practices | SEO |
 |---|:---:|:---:|:---:|:---:|
-| Desktop | 100 | 96 | 96 | 100 |
-| Mobile | 90 | 96 | 96 | 100 |
+| Desktop | 98 | 100 | 100 | 100 |
+| Mobile | 92 | 100 | 100 | 100 |
 
 ## Built with
 
