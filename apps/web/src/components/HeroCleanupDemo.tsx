@@ -1,0 +1,244 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+
+type View = "before" | "after";
+
+interface DemoCell {
+  before: string;
+  after: string;
+}
+
+interface DemoRow {
+  id: string;
+  cells: [DemoCell, DemoCell, DemoCell];
+  duplicate?: boolean;
+}
+
+const COLUMNS = ["Customer", "City", "Revenue"] as const;
+
+// Only fixes the cleaning step really performs: trim whitespace, standardize text case,
+// remove duplicates and fill a missing number with the column median.
+const ROWS: DemoRow[] = [
+  {
+    id: "r1",
+    cells: [
+      { before: "  maria lopez", after: "Maria Lopez" },
+      { before: "PARIS", after: "Paris" },
+      { before: "1200", after: "1200" },
+    ],
+  },
+  {
+    id: "r2",
+    cells: [
+      { before: "Ken Ito", after: "Ken Ito" },
+      { before: "tokyo  ", after: "Tokyo" },
+      { before: "", after: "1030" },
+    ],
+  },
+  {
+    id: "r3",
+    duplicate: true,
+    cells: [
+      { before: "  maria lopez", after: "Maria Lopez" },
+      { before: "PARIS", after: "Paris" },
+      { before: "1200", after: "1200" },
+    ],
+  },
+  {
+    id: "r4",
+    cells: [
+      { before: "Ana Silva", after: "Ana Silva" },
+      { before: "Lisbon", after: "Lisbon" },
+      { before: "860", after: "860" },
+    ],
+  },
+];
+
+/** Shows leading and trailing spaces as dots so the problem is visible. */
+function RawValue({ value }: { value: string }) {
+  if (value === "") {
+    return (
+      <span className="inline-flex h-5 items-center rounded-md border border-dashed border-[var(--warn-ink)]/60 px-1.5 text-[11px] text-[var(--warn-ink)]">
+        blank
+      </span>
+    );
+  }
+  const lead = value.length - value.trimStart().length;
+  const trail = value.length - value.trimEnd().length;
+  return (
+    <span>
+      {lead > 0 && <span className="text-[var(--warn-ink)]">{"·".repeat(lead)}</span>}
+      {value.trim()}
+      {trail > 0 && <span className="text-[var(--warn-ink)]">{"·".repeat(trail)}</span>}
+    </span>
+  );
+}
+
+export function HeroCleanupDemo() {
+  const [view, setView] = useState<View>("before");
+  const [touched, setTouched] = useState(false);
+  const figureRef = useRef<HTMLElement>(null);
+
+  // Play the cleanup once, shortly after the table scrolls into view (on phones it starts
+  // below the fold); a visitor can flip it back with the switch.
+  useEffect(() => {
+    if (touched) return;
+    const node = figureRef.current;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const play = () => {
+      timer = setTimeout(() => setView("after"), 900);
+    };
+    if (!node || typeof IntersectionObserver === "undefined") {
+      play();
+      return () => clearTimeout(timer);
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          play();
+        }
+      },
+      { threshold: 0.6 }
+    );
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      clearTimeout(timer);
+    };
+  }, [touched]);
+
+  const choose = (next: View) => {
+    setTouched(true);
+    setView(next);
+  };
+
+  const isAfter = view === "after";
+
+  return (
+    <figure ref={figureRef} className="relative isolate">
+      <div
+        aria-hidden="true"
+        className="hero-demo-paper pointer-events-none absolute -inset-8 -z-10 sm:-inset-12"
+      />
+
+      <div className="overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[0_1px_2px_rgba(0,0,0,0.04),0_24px_48px_-20px_rgba(0,40,100,0.25)]">
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3">
+          <p className="text-sm font-medium text-[var(--ink-primary)]">customers.csv</p>
+          <div
+            role="group"
+            aria-label="Show the example table"
+            className="inline-flex rounded-full bg-[var(--bg-canvas)] p-0.5 text-xs font-medium"
+          >
+            {(["before", "after"] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={view === option}
+                onClick={() => choose(option)}
+                className={`rounded-full px-3 py-1 capitalize transition-colors duration-200 ${
+                  view === option
+                    ? "bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs"
+                    : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                }`}
+              >
+                {option}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Visual only: the figcaption and status line describe it for screen readers. */}
+        <div aria-hidden="true" className="text-[13px]">
+          <div className="grid grid-cols-[1.3fr_1fr_0.8fr] gap-3 bg-[var(--bg-subtle)] px-4 py-2 text-xs font-medium text-[var(--ink-secondary)]">
+            {COLUMNS.map((col, i) => (
+              <span key={col} className={i === 2 ? "text-right" : undefined}>
+                {col}
+              </span>
+            ))}
+          </div>
+
+          {ROWS.map((row, rowIndex) => {
+            const removed = isAfter && row.duplicate;
+            return (
+              <div
+                key={row.id}
+                className={`grid transition-[grid-template-rows,opacity] duration-500 ease-out motion-reduce:transition-none ${
+                  removed ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100"
+                }`}
+                style={{ transitionDelay: removed ? "520ms" : "0ms" }}
+              >
+                <div className="min-h-0 overflow-hidden">
+                  <div
+                    className={`grid grid-cols-[1.3fr_1fr_0.8fr] items-center gap-3 border-t border-[var(--border-hairline)] px-4 py-2.5 ${
+                      row.duplicate && !isAfter ? "bg-[var(--warn-soft)]" : ""
+                    }`}
+                  >
+                    {row.cells.map((cell, colIndex) => {
+                      const changed = cell.before !== cell.after;
+                      const delay = rowIndex * 110 + colIndex * 50;
+                      return (
+                        <span
+                          key={colIndex}
+                          className={`grid min-w-0 tabular-nums ${colIndex === 2 ? "justify-items-end" : ""}`}
+                        >
+                          {changed ? (
+                            <>
+                              <span
+                                className={`col-start-1 row-start-1 truncate text-[var(--ink-secondary)] transition-[opacity,translate] duration-300 ease-out motion-reduce:transition-none ${
+                                  isAfter ? "-translate-y-1 opacity-0" : "opacity-100"
+                                }`}
+                                style={{ transitionDelay: `${delay}ms` }}
+                              >
+                                <RawValue value={cell.before} />
+                              </span>
+                              <span
+                                className={`col-start-1 row-start-1 -mx-1.5 w-fit max-w-full truncate rounded-md px-1.5 transition-[opacity,translate,background-color] duration-300 ease-out motion-reduce:transition-none ${
+                                  isAfter
+                                    ? "bg-[var(--accent-soft)] font-medium text-[var(--ink-primary)] opacity-100"
+                                    : "translate-y-1 opacity-0"
+                                }`}
+                                style={{ transitionDelay: `${delay + 60}ms` }}
+                              >
+                                {cell.after}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="truncate text-[var(--ink-primary)]">{cell.before}</span>
+                          )}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <p
+          role="status"
+          className="border-t border-[var(--border-hairline)] px-4 py-3 text-xs text-[var(--ink-secondary)]"
+        >
+          {isAfter ? (
+            <>
+              <span className="font-medium text-[var(--accent-ink)]">4 cells fixed</span> and 1
+              duplicate row removed
+            </>
+          ) : (
+            <>
+              <span className="font-medium text-[var(--warn-ink)]">4 messy cells</span> and 1
+              duplicate row
+            </>
+          )}
+        </p>
+      </div>
+
+      <figcaption className="mt-3 text-center text-xs text-[var(--ink-tertiary)]">
+        An example of the cleaning step: spaces trimmed, text case fixed, a blank filled with the
+        median, duplicates removed.
+      </figcaption>
+    </figure>
+  );
+}

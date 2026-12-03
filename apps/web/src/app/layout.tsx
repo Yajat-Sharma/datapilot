@@ -20,7 +20,7 @@ export const metadata: Metadata = {
     "Upload, validate, and inspect CSV datasets with a clean Apple-inspired workflow powered by Next.js and FastAPI.",
 };
 
-const COLOR_SCHEME_INIT_SCRIPT = `try{var m=document.querySelector('meta[name="color-scheme"]');if(m)m.content=localStorage.getItem("color-scheme")||"light"}catch{}`;
+const COLOR_SCHEME_INIT_SCRIPT = `try{var s=localStorage.getItem("color-scheme")||"light";document.querySelectorAll('meta[name="color-scheme"]').forEach(function(m){m.content=s})}catch{}`;
 
 export default function RootLayout({
   children,

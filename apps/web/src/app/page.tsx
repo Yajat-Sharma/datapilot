@@ -18,7 +18,14 @@ import {
   uploadCsvFile,
   uploadPdfFile,
 } from "@/lib/api";
-import { removeRecentAnalysis, saveRecentAnalysis } from "@/lib/recentAnalyses";
+import { RecentAnalysesSection } from "@/components/RecentAnalysesSection";
+import {
+  clearRecentAnalyses,
+  loadRecentAnalyses,
+  removeRecentAnalysis,
+  saveRecentAnalysis,
+} from "@/lib/recentAnalyses";
+import type { RecentAnalysisRecord } from "@/types/upload";
 import { createSampleCsvFile } from "@/lib/sampleData";
 
 const DEFAULT_MAX_UPLOAD_MB = 10;
@@ -44,6 +51,12 @@ export default function HomePage() {
   const abortRef = useRef<AbortController | null>(null);
   // The dataset already created for the selected file, so Retry resumes instead of re-uploading.
   const uploadedRef = useRef<{ file: File; datasetId: string } | null>(null);
+  const [recentItems, setRecentItems] = useState<RecentAnalysisRecord[]>([]);
+
+  // Read after mount: localStorage isn't available during server rendering.
+  useEffect(() => {
+    setRecentItems(loadRecentAnalyses());
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -250,8 +263,9 @@ export default function HomePage() {
 
       <Navbar apiHealth={apiHealth} maxUploadMb={maxUploadMb} variant="minimal" />
 
-      <main className="mx-auto flex min-h-[calc(100dvh-4rem)] max-w-5xl flex-col justify-center px-5 py-12 sm:py-16">
+      <main className="mx-auto flex min-h-[calc(100dvh-4rem)] max-w-6xl flex-col justify-center px-5 py-10 sm:px-8 sm:py-12">
         {!isProcessing || !selectedFile ? (
+          <>
           <FileIntakeStage
             maxUploadMb={maxUploadMb}
             selectedFile={selectedFile}
@@ -262,6 +276,22 @@ export default function HomePage() {
             onAnalyze={handleAnalyzeWithLaunch}
             onTrySample={handleTrySample}
           />
+          {recentItems.length > 0 && !selectedFile && (
+            <div className="mt-16">
+              <RecentAnalysesSection
+                items={recentItems}
+                onSelect={(record) => {
+                  if (!record.dataset_id) return;
+                  router.push(`/workspace?datasetId=${encodeURIComponent(record.dataset_id)}`);
+                }}
+                onClear={() => {
+                  clearRecentAnalyses();
+                  setRecentItems([]);
+                }}
+              />
+            </div>
+          )}
+          </>
         ) : (
           <ProcessingExperience
             file={selectedFile}

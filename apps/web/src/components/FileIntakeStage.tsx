@@ -11,10 +11,12 @@ import {
   Lock,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   Trash2,
   UploadCloud,
   X,
 } from "lucide-react";
+import { HeroCleanupDemo } from "@/components/HeroCleanupDemo";
 import { formatBytes, splitFilename } from "@/lib/api";
 
 async function readCsvSliceText(file: File): Promise<string> {
@@ -175,22 +177,24 @@ export function FileIntakeStage({
   const nameParts = selectedFile ? splitFilename(selectedFile.name) : null;
 
   return (
-    <section className="mx-auto max-w-2xl">
-      <div className="text-center">
+    <section className="grid items-center gap-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:gap-16 xl:gap-20">
+      <div className="min-w-0">
+      <div>
         <h1
           id="main-heading"
           tabIndex={-1}
-          className="text-4xl font-semibold tracking-tight text-[#1d1d1f] sm:text-5xl"
+          className="max-w-2xl text-4xl font-semibold leading-[1.06] tracking-[-0.03em] text-balance text-[var(--ink-primary)] sm:text-5xl xl:text-[3.25rem]"
         >
-          Your data. Clearer. Smarter. Ready.
+          Turn a messy spreadsheet into clean data and clear answers.
         </h1>
-        <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-[#6e6e73] sm:text-lg">
-          Upload a file and turn messy data into meaningful insights.
+        <p className="mt-4 max-w-lg text-base leading-relaxed text-pretty text-[var(--ink-secondary)] sm:text-lg">
+          Upload a CSV, or a PDF with tables. DataPilot tidies it up, checks its quality and
+          charts what the numbers say.
         </p>
       </div>
 
       <div
-        className={`mt-10 rounded-3xl border border-black/20 bg-white p-6 shadow-[var(--shadow-card)] sm:p-8 ${
+        className={`mt-8 rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-card)] sm:p-6 ${
           isLaunching ? "launch-stage-exit" : ""
         }`}
       >
@@ -208,52 +212,51 @@ export function FileIntakeStage({
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
-            className={`flex flex-col items-center justify-center rounded-2xl border border-dashed px-6 py-14 text-center transition-colors ${
+            className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-9 text-center transition-colors ${
               isDragging
-                ? "border-[#0071e3] bg-[#0071e3]/[0.04]"
-                : "border-black/15 bg-[#fbfbfd] hover:border-black/25"
+                ? "border-[#0071e3] bg-[var(--accent-soft)]"
+                : "border-[var(--border-strong)] bg-[var(--bg-subtle)]"
             }`}
           >
             <div
               aria-hidden="true"
               className={`mb-4 flex size-12 items-center justify-center rounded-2xl border transition-colors ${
                 isDragging
-                  ? "border-[#0071e3]/30 bg-[#0071e3]/10 text-[#0071e3]"
-                  : "border-black/8 bg-white text-[#1d1d1f] shadow-2xs"
+                  ? "border-[#0071e3]/30 bg-[#0071e3]/10 text-[var(--accent-ink)]"
+                  : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-2xs"
               }`}
             >
               <UploadCloud className="size-5" />
             </div>
 
-            <p className="text-base font-medium text-[#1d1d1f]">
-              {isDragging ? "Drop your file to prepare analysis" : "Drag and drop your file here"}
+            <p className="text-base font-medium text-[var(--ink-primary)]">
+              {isDragging ? "Drop it to get started" : "Drop a CSV or PDF here"}
+            </p>
+            <p className="mt-1 text-sm text-[var(--ink-secondary)]">
+              or pick one from your computer
             </p>
 
-            <button
-              type="button"
-              onClick={() => inputRef.current?.click()}
-              className="group/browse mt-6 inline-flex min-h-10 items-center justify-center rounded-full border border-black/12 bg-white px-5 py-2 text-sm font-medium text-[#1d1d1f] shadow-2xs transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-[#0071e3]/40 hover:text-[#0071e3] hover:shadow-[0_8px_18px_-6px_rgba(0,113,227,0.28)] active:translate-y-0 active:scale-[0.98] focus-visible:border-[#0071e3]/50 focus-visible:text-[#0071e3]"
-            >
-              <span
-                aria-hidden="true"
-                className="grid grid-cols-[0fr] opacity-0 transition-[grid-template-columns,opacity,margin] duration-200 ease-out group-hover/browse:mr-2 group-hover/browse:grid-cols-[1fr] group-hover/browse:opacity-100 group-focus-visible/browse:mr-2 group-focus-visible/browse:grid-cols-[1fr] group-focus-visible/browse:opacity-100"
-              >
-                <span className="overflow-hidden">
-                  <FolderOpen className="size-4 -translate-x-1 transition-transform duration-200 ease-out group-hover/browse:translate-x-0 group-focus-visible/browse:translate-x-0" />
-                </span>
-              </span>
-              <span>Browse files</span>
-            </button>
-
-            {onTrySample && (
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
               <button
                 type="button"
-                onClick={onTrySample}
-                className="mt-3 text-xs font-medium text-[#0071e3] transition hover:underline"
+                onClick={() => inputRef.current?.click()}
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-[#0071e3] px-5 py-2 text-sm font-medium text-white shadow-sm transition-all duration-200 ease-out hover:-translate-y-0.5 hover:bg-[#0077ed] hover:shadow-[0_10px_22px_-6px_rgba(0,113,227,0.42)] active:translate-y-0 active:scale-[0.98]"
               >
-                Or try with a sample sales CSV
+                <FolderOpen className="size-4" aria-hidden="true" />
+                <span>Browse files</span>
               </button>
-            )}
+
+              {onTrySample && (
+                <button
+                  type="button"
+                  onClick={onTrySample}
+                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 py-2 text-sm font-medium text-[var(--ink-primary)] transition-colors duration-200 hover:border-[var(--accent-ink)] hover:text-[var(--accent-ink)]"
+                >
+                  <Sparkles className="size-4" aria-hidden="true" />
+                  <span>Try a sample file</span>
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           <div
@@ -263,8 +266,8 @@ export function FileIntakeStage({
             data-launching={isLaunching ? "true" : undefined}
             className={`relative rounded-2xl border p-5 transition-colors duration-300 sm:p-6 ${
               isLaunching
-                ? "launch-container-contract border-[#0071e3]/35 bg-[#f4f8ff]"
-                : "border-black/10 bg-[#fbfbfd]"
+                ? "launch-container-contract border-[#0071e3]/35 bg-[var(--accent-soft)]"
+                : "border-[var(--border-hairline)] bg-[var(--bg-subtle)]"
             }`}
           >
             <div className="space-y-4">
@@ -277,18 +280,18 @@ export function FileIntakeStage({
                 >
                   <div
                     aria-hidden="true"
-                    className="flex size-11 shrink-0 items-center justify-center rounded-2xl border border-black/8 bg-white text-[#0071e3] shadow-2xs"
+                    className="flex size-11 shrink-0 items-center justify-center rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--accent-ink)] shadow-2xs"
                   >
                     {isPdf ? <FileText className="size-5" /> : <FileSpreadsheet className="size-5" />}
                   </div>
                   <div className="min-w-0 flex-1">
                     {nameParts && (
-                      <p className="filename text-sm font-semibold text-[#1d1d1f]">
+                      <p className="filename text-sm font-semibold text-[var(--ink-primary)]">
                         <span>{nameParts.stem}</span>
                         {nameParts.ext}
                       </p>
                     )}
-                    <p className="mt-0.5 text-xs tabular-nums text-[#6e6e73]">
+                    <p className="mt-0.5 text-xs tabular-nums text-[var(--ink-secondary)]">
                       {isPdf ? "PDF Document" : "CSV Dataset"} · {formatBytes(selectedFile.size)}
                     </p>
                   </div>
@@ -344,13 +347,13 @@ export function FileIntakeStage({
                           "--flight-y": `${flightVector.y}px`,
                         } as React.CSSProperties
                       }
-                      className="launch-file-flight absolute left-0 top-0 z-20 flex max-w-[240px] items-center gap-2.5 rounded-2xl border border-[#0071e3]/30 bg-white px-3 py-2 shadow-[0_18px_38px_-10px_rgba(0,113,227,0.38)]"
+                      className="launch-file-flight absolute left-0 top-0 z-20 flex max-w-[240px] items-center gap-2.5 rounded-2xl border border-[#0071e3]/30 bg-[var(--bg-surface)] px-3 py-2 shadow-[0_18px_38px_-10px_rgba(0,113,227,0.38)]"
                     >
-                      <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#0071e3]/10 text-[#0071e3]">
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#0071e3]/10 text-[var(--accent-ink)]">
                         {isPdf ? <FileText className="size-4" /> : <FileSpreadsheet className="size-4" />}
                       </span>
                       {nameParts && (
-                        <span className="filename text-xs font-semibold text-[#1d1d1f]">
+                        <span className="filename text-xs font-semibold text-[var(--ink-primary)]">
                           <span>{nameParts.stem}</span>
                           {nameParts.ext}
                         </span>
@@ -370,7 +373,7 @@ export function FileIntakeStage({
                   aria-label={isPdf ? "Open PDF file" : "Open CSV preview"}
                   aria-expanded={!isPdf ? Boolean(previewRows) : undefined}
                   onClick={handleOpenPreview}
-                  className="group inline-flex h-8 shrink-0 items-center rounded-full border border-black/10 bg-white px-2.5 text-xs font-medium text-[#1d1d1f] shadow-2xs transition-all duration-200 ease-out hover:border-[#0071e3]/40 hover:bg-[#f5f5f7] hover:px-3.5 hover:text-[#0071e3] focus-visible:px-3.5"
+                  className="group inline-flex h-8 shrink-0 items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--ink-primary)] shadow-2xs transition-all duration-200 ease-out hover:border-[#0071e3]/40 hover:bg-[var(--accent-soft)] hover:px-3.5 hover:text-[var(--accent-ink)] focus-visible:px-3.5"
                 >
                   <FolderOpen className="size-3.5 shrink-0" aria-hidden="true" />
                   <span className="grid grid-cols-[0fr] opacity-0 transition-[grid-template-columns,opacity,margin] duration-200 ease-out group-hover:ml-1.5 group-hover:grid-cols-[1fr] group-hover:opacity-100 group-focus-visible:ml-1.5 group-focus-visible:grid-cols-[1fr] group-focus-visible:opacity-100">
@@ -383,7 +386,7 @@ export function FileIntakeStage({
                   type="button"
                   aria-label="Replace selected file"
                   onClick={() => inputRef.current?.click()}
-                  className="group inline-flex h-8 items-center rounded-full border border-black/10 bg-white px-2.5 text-xs font-medium text-[#1d1d1f] shadow-2xs transition-all duration-200 ease-out hover:border-black/20 hover:bg-[#f5f5f7] hover:px-3.5 focus-visible:px-3.5"
+                  className="group inline-flex h-8 items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--ink-primary)] shadow-2xs transition-all duration-200 ease-out hover:border-[var(--border-strong)] hover:bg-[var(--accent-soft)] hover:px-3.5 focus-visible:px-3.5"
                 >
                   <RefreshCw className="size-3.5 shrink-0" aria-hidden="true" />
                   <span className="grid grid-cols-[0fr] opacity-0 transition-[grid-template-columns,opacity,margin] duration-200 ease-out group-hover:ml-1.5 group-hover:grid-cols-[1fr] group-hover:opacity-100 group-focus-visible:ml-1.5 group-focus-visible:grid-cols-[1fr] group-focus-visible:opacity-100">
@@ -397,7 +400,7 @@ export function FileIntakeStage({
                     onSelectFile(null);
                     onClearError();
                   }}
-                  className="group inline-flex h-8 items-center rounded-full border border-black/10 bg-white px-2.5 text-xs font-medium text-[#6e6e73] shadow-2xs transition-all duration-200 ease-out hover:border-rose-200 hover:bg-rose-50 hover:px-3.5 hover:text-rose-700 focus-visible:px-3.5"
+                  className="group inline-flex h-8 items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--ink-secondary)] shadow-2xs transition-all duration-200 ease-out hover:border-rose-200 hover:bg-rose-50 hover:px-3.5 hover:text-rose-700 focus-visible:px-3.5"
                 >
                   <Trash2 className="size-3.5 shrink-0" aria-hidden="true" />
                   <span className="grid grid-cols-[0fr] opacity-0 transition-[grid-template-columns,opacity,margin] duration-200 ease-out group-hover:ml-1.5 group-hover:grid-cols-[1fr] group-hover:opacity-100 group-focus-visible:ml-1.5 group-focus-visible:grid-cols-[1fr] group-focus-visible:opacity-100">
@@ -407,26 +410,26 @@ export function FileIntakeStage({
               </div>
 
               {previewRows && (
-                <div className="rounded-xl border border-black/8 bg-white p-3">
-                  <div className="mb-2 flex items-center justify-between gap-2 text-[11px] font-medium text-[#6e6e73]">
+                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3">
+                  <div className="mb-2 flex items-center justify-between gap-2 text-[11px] font-medium text-[var(--ink-secondary)]">
                     <span>Quick CSV Preview (first rows)</span>
                     <button
                       type="button"
                       onClick={() => setPreviewRows(null)}
                       aria-label="Close CSV preview"
-                      className="rounded-full p-1 text-[#6e6e73] hover:bg-[#f5f5f7] hover:text-[#1d1d1f]"
+                      className="rounded-full p-1 text-[var(--ink-secondary)] hover:bg-[var(--accent-soft)] hover:text-[var(--ink-primary)]"
                     >
                       <X className="size-3.5" aria-hidden="true" />
                     </button>
                   </div>
                   {previewRows.length === 0 ? (
-                    <p className="py-2 text-xs text-[#6e6e73]">No previewable rows detected.</p>
+                    <p className="py-2 text-xs text-[var(--ink-secondary)]">No previewable rows detected.</p>
                   ) : (
                     <div
                       tabIndex={0}
                       role="region"
                       aria-label="Staged CSV quick preview"
-                      className="table-wrapper max-h-52 overflow-auto rounded-lg border border-black/6"
+                      className="table-wrapper max-h-52 overflow-auto rounded-lg border border-[var(--border-hairline)]"
                     >
                       <table className="csv-preview-table w-full text-left text-[11px]">
                         <thead>
@@ -439,8 +442,10 @@ export function FileIntakeStage({
                         <tbody>
                           {previewRows.slice(1).map((row, rIdx) => (
                             <tr key={rIdx}>
-                              {previewRows[0].map((_, cIdx) => (
-                                <td key={cIdx}>{row[cIdx] ?? ""}</td>
+                              {previewRows[0].map((header, cIdx) => (
+                                <td key={cIdx} data-label={header || `Column ${cIdx + 1}`}>
+                                  {row[cIdx] ?? ""}
+                                </td>
                               ))}
                             </tr>
                           ))}
@@ -475,7 +480,7 @@ export function FileIntakeStage({
                   {isLaunching ? (
                     <span
                       aria-hidden="true"
-                      className="size-2 rounded-full bg-white/90 shadow-[0_0_8px_rgba(255,255,255,0.9)]"
+                      className="size-2 rounded-full bg-[var(--bg-surface)]/90 shadow-[0_0_8px_rgba(255,255,255,0.9)]"
                     />
                   ) : (
                     <ArrowRight
@@ -510,25 +515,28 @@ export function FileIntakeStage({
         )}
 
         {/* Quiet Trust & Format Strip */}
-        <ul className="mt-6 grid grid-cols-2 gap-3 border-t border-black/6 pt-5 text-xs text-[#6e6e73] sm:grid-cols-4">
+        <ul className="mt-5 grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-[var(--border-hairline)] pt-5 text-xs text-[var(--ink-secondary)]">
           <li className="flex items-center gap-2">
-            <ShieldCheck className="size-3.5 shrink-0 text-[#0071e3]" aria-hidden="true" />
+            <ShieldCheck className="size-3.5 shrink-0 text-[var(--accent-ink)]" aria-hidden="true" />
             <span>No account required</span>
           </li>
           <li className="flex items-center gap-2">
-            <FileText className="size-3.5 shrink-0 text-[#0071e3]" aria-hidden="true" />
+            <FileText className="size-3.5 shrink-0 text-[var(--accent-ink)]" aria-hidden="true" />
             <span>CSV &amp; PDF supported</span>
           </li>
           <li className="flex items-center gap-2">
-            <HardDrive className="size-3.5 shrink-0 text-[#0071e3]" aria-hidden="true" />
+            <HardDrive className="size-3.5 shrink-0 text-[var(--accent-ink)]" aria-hidden="true" />
             <span>Max {maxUploadMb} MB</span>
           </li>
           <li className="flex items-center gap-2">
-            <Lock className="size-3.5 shrink-0 text-[#0071e3]" aria-hidden="true" />
+            <Lock className="size-3.5 shrink-0 text-[var(--accent-ink)]" aria-hidden="true" />
             <span>Temporary session</span>
           </li>
         </ul>
       </div>
+      </div>
+
+      <HeroCleanupDemo />
     </section>
   );
 }

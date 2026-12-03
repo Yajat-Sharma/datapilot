@@ -15,6 +15,19 @@
   --ink-secondary-dark: #a1a1a6;
   --header-bg-light: rgba(251, 251, 253, 0.82);
   --header-bg-dark: rgba(22, 22, 24, 0.82);
+  --ink-tertiary-light: #86868b;
+  --ink-tertiary-dark: #8e8e93;
+  /* Accent for text and links: the brand blue is too dark to read on dark surfaces. */
+  --accent-ink-light: #0066cc;
+  --accent-ink-dark: #4da3ff;
+  --accent-soft-light: rgba(0, 113, 227, 0.08);
+  --accent-soft-dark: rgba(77, 163, 255, 0.14);
+  --border-strong-light: rgba(0, 0, 0, 0.16);
+  --border-strong-dark: rgba(255, 255, 255, 0.18);
+  --warn-soft-light: rgba(245, 158, 11, 0.14);
+  --warn-soft-dark: rgba(245, 158, 11, 0.2);
+  --warn-ink-light: #b45309;
+  --warn-ink-dark: #fbbf24;
 
   --bg-canvas: var(--bg-canvas-light);
   --bg-surface: var(--bg-surface-light);
@@ -22,6 +35,12 @@
   --ink-primary: var(--ink-primary-light);
   --ink-secondary: var(--ink-secondary-light);
   --header-bg: var(--header-bg-light);
+  --ink-tertiary: var(--ink-tertiary-light);
+  --accent-ink: var(--accent-ink-light);
+  --accent-soft: var(--accent-soft-light);
+  --border-strong: var(--border-strong-light);
+  --warn-soft: var(--warn-soft-light);
+  --warn-ink: var(--warn-ink-light);
   --accent: #0071e3;
   --accent-hover: #0077ed;
   --border-hairline: rgba(0, 0, 0, 0.08);
@@ -34,6 +53,12 @@
     --ink-primary: var(--ink-primary-dark);
     --ink-secondary: var(--ink-secondary-dark);
     --header-bg: var(--header-bg-dark);
+    --ink-tertiary: var(--ink-tertiary-dark);
+    --accent-ink: var(--accent-ink-dark);
+    --accent-soft: var(--accent-soft-dark);
+    --border-strong: var(--border-strong-dark);
+    --warn-soft: var(--warn-soft-dark);
+    --warn-ink: var(--warn-ink-dark);
     --border-hairline: rgba(255, 255, 255, 0.1);
     --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.35);
   }
@@ -45,6 +70,12 @@
     --ink-primary: light-dark(var(--ink-primary-light), var(--ink-primary-dark));
     --ink-secondary: light-dark(var(--ink-secondary-light), var(--ink-secondary-dark));
     --header-bg: light-dark(var(--header-bg-light), var(--header-bg-dark));
+    --ink-tertiary: light-dark(var(--ink-tertiary-light), var(--ink-tertiary-dark));
+    --accent-ink: light-dark(var(--accent-ink-light), var(--accent-ink-dark));
+    --accent-soft: light-dark(var(--accent-soft-light), var(--accent-soft-dark));
+    --border-strong: light-dark(var(--border-strong-light), var(--border-strong-dark));
+    --warn-soft: light-dark(var(--warn-soft-light), var(--warn-soft-dark));
+    --warn-ink: light-dark(var(--warn-ink-light), var(--warn-ink-dark));
     --border-hairline: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.1));
     --shadow-card: 0 1px 2px light-dark(rgba(0, 0, 0, 0.04), rgba(0, 0, 0, 0.35)),
       0 8px 24px light-dark(rgba(0, 0, 0, 0.04), rgba(0, 0, 0, 0.35));
@@ -333,7 +364,8 @@ body {
 
 .csv-preview-table tbody tr:hover td,
 .csv-preview-table tbody tr:hover th[scope="row"] {
-  background: #f5f8ff;
+  /* A themed tint: the old fixed #f5f8ff put light-on-light text in dark mode. */
+  background: var(--accent-soft);
 }
 
 @container (width < 580px) {
@@ -985,4 +1017,15 @@ progress.loading-spinner:indeterminate {
       background-color: rgba(255, 255, 255, 0.02);
     }
   }
+}
+
+/* ── Home hero: spreadsheet grid paper behind the cleanup demo ───────── */
+.hero-demo-paper {
+  --grid-line: light-dark(rgba(0, 113, 227, 0.11), rgba(77, 163, 255, 0.16));
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 28px 28px;
+  background-position: center;
+  mask-image: radial-gradient(closest-side, black 35%, transparent 100%);
 }

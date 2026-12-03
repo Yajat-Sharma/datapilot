@@ -32,9 +32,9 @@ describe("DataPilot Redesigned Intake & Processing Journey (Screens 1 & 2)", () 
     const { container } = render(<HomePage />);
 
     expect(
-      screen.getByRole("heading", { name: /Your data\. Clearer\. Smarter\. Ready\./i })
+      screen.getByRole("heading", { name: /Turn a messy spreadsheet into clean data/i })
     ).toBeInTheDocument();
-    expect(screen.getByText(/Upload a file and turn messy data into meaningful insights/i)).toBeInTheDocument();
+    expect(screen.getByText(/Upload a CSV, or a PDF with tables/i)).toBeInTheDocument();
     expect(screen.getByText("No account required")).toBeInTheDocument();
 
     // Stage a valid CSV file without auto-uploading
@@ -54,7 +54,7 @@ describe("DataPilot Redesigned Intake & Processing Journey (Screens 1 & 2)", () 
 
     // Remove clears the staged file
     fireEvent.click(screen.getByRole("button", { name: /Remove/i }));
-    expect(screen.getByText(/Drag and drop your file here/i)).toBeInTheDocument();
+    expect(screen.getByText(/Drop a CSV or PDF here/i)).toBeInTheDocument();
   });
 
   it("rejects unsupported extensions client-side before sending any upload request", async () => {

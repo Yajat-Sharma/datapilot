@@ -15,10 +15,11 @@ function getStoredScheme(): "light" | "dark" | null {
 }
 
 function syncMeta(scheme: "light" | "dark" | null) {
-  const meta = document.querySelector('meta[name="color-scheme"]');
-  if (meta) {
+  // Update every tag: React can leave a second copy in <head>, and a stale "light" one
+  // overrides the theme because the CSS matches either.
+  document.querySelectorAll('meta[name="color-scheme"]').forEach((meta) => {
     meta.setAttribute("content", scheme ?? "light");
-  }
+  });
 }
 
 export function ThemeToggle() {
