@@ -125,13 +125,33 @@ export function HeroCleanupDemo() {
   const isAfter = view === "after";
 
   return (
-    <figure ref={figureRef} className="relative isolate">
+    <figure
+      ref={figureRef}
+      className="hero-stage relative isolate flex h-full flex-col overflow-hidden rounded-[2rem] border border-[var(--border-hairline)] px-5 pb-6 pt-10 sm:px-10"
+    >
+      <div aria-hidden="true" className="hero-demo-paper pointer-events-none absolute inset-0 -z-10" />
+
+      <div className="flex flex-1 items-center">
+      <div className="relative mx-auto w-full max-w-[25rem]">
+      {/* The raw file, tilted behind the cleaned one. */}
       <div
         aria-hidden="true"
-        className="hero-demo-paper pointer-events-none absolute -inset-8 -z-10 sm:-inset-12"
-      />
+        className="absolute -left-3 right-10 -top-7 -z-10 h-64 -rotate-[6deg] rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-4 opacity-80 shadow-[0_12px_30px_-18px_rgba(0,40,100,0.35)] sm:-left-8"
+      >
+        <div className="space-y-3">
+          {[72, 55, 80, 40, 64].map((w, i) => (
+            <div key={i} className="flex gap-3">
+              <span
+                className={`h-2 rounded-full ${i === 1 || i === 3 ? "bg-[var(--warn-ink)]/35" : "bg-[var(--border-strong)]"}`}
+                style={{ width: `${w}%` }}
+              />
+              <span className="h-2 flex-1 rounded-full bg-[var(--border-hairline)]" />
+            </div>
+          ))}
+        </div>
+      </div>
 
-      <div className="overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[0_1px_2px_rgba(0,0,0,0.04),0_24px_48px_-20px_rgba(0,40,100,0.25)]">
+      <div className="overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-[0_1px_2px_rgba(0,0,0,0.04),0_28px_56px_-22px_rgba(0,40,100,0.35)]">
         <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3">
           <p className="text-sm font-medium text-[var(--ink-primary)]">customers.csv</p>
           <div
@@ -158,7 +178,7 @@ export function HeroCleanupDemo() {
         </div>
 
         {/* Visual only: the figcaption and status line describe it for screen readers. */}
-        <div aria-hidden="true" className="text-[13px]">
+        <div aria-hidden="true" className="text-[13.5px]">
           <div className="grid grid-cols-[1.3fr_1fr_0.8fr] gap-3 bg-[var(--bg-subtle)] px-4 py-2 text-xs font-medium text-[var(--ink-secondary)]">
             {COLUMNS.map((col, i) => (
               <span key={col} className={i === 2 ? "text-right" : undefined}>
@@ -242,17 +262,18 @@ export function HeroCleanupDemo() {
           )}
         </p>
 
-        <div
-          className={`grid transition-[grid-template-rows,opacity] duration-500 ease-out motion-reduce:transition-none ${
-            isAfter ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
-          }`}
-          style={{ transitionDelay: isAfter ? "900ms" : "0ms" }}
-          aria-hidden={!isAfter}
-        >
-          <div className="min-h-0 overflow-hidden">
+        <div>
+          <div>
             <div className="border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-4 py-3.5">
-              <p className="text-xs font-medium text-[var(--ink-primary)]">
-                Paris brings in the most revenue
+              <p
+                className={`text-xs font-medium transition-colors duration-300 ${
+                  isAfter ? "text-[var(--ink-primary)]" : "text-[var(--ink-tertiary)]"
+                }`}
+                style={{ transitionDelay: isAfter ? "1000ms" : "0ms" }}
+              >
+                {isAfter
+                  ? "Paris brings in the most revenue"
+                  : "Revenue by city appears once the data is clean"}
               </p>
               <ul className="mt-2.5 space-y-1.5" aria-label="Revenue by city">
                 {REVENUE_BY_CITY.map((d, i) => (
@@ -273,7 +294,12 @@ export function HeroCleanupDemo() {
                         }}
                       />
                     </span>
-                    <span className="text-right">{d.revenue.toLocaleString()}</span>
+                    <span
+                      className={`text-right transition-opacity duration-300 ${isAfter ? "opacity-100" : "opacity-0"}`}
+                      style={{ transitionDelay: isAfter ? `${1100 + i * 90}ms` : "0ms" }}
+                    >
+                      {d.revenue.toLocaleString()}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -281,8 +307,10 @@ export function HeroCleanupDemo() {
           </div>
         </div>
       </div>
+      </div>
+      </div>
 
-      <figcaption className="mt-3 text-center text-xs text-pretty text-[var(--ink-tertiary)]">
+      <figcaption className="mx-auto max-w-[25rem] pt-8 text-center text-xs text-pretty text-[var(--ink-secondary)]">
         An example. You choose the fixes (trim spaces, fix text case, fill blanks, remove
         duplicates), then explore what the clean data shows.
       </figcaption>

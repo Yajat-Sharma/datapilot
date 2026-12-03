@@ -1020,12 +1020,18 @@ progress.loading-spinner:indeterminate {
 }
 
 /* ── Home hero: spreadsheet grid paper behind the cleanup demo ───────── */
+.hero-stage {
+  background:
+    radial-gradient(120% 80% at 50% 0%, var(--accent-soft), transparent 70%),
+    var(--bg-subtle);
+}
+
 .hero-demo-paper {
-  --grid-line: light-dark(rgba(0, 113, 227, 0.11), rgba(77, 163, 255, 0.16));
+  --grid-line: light-dark(rgba(0, 113, 227, 0.09), rgba(77, 163, 255, 0.12));
   background-image:
     linear-gradient(var(--grid-line) 1px, transparent 1px),
     linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
   background-size: 28px 28px;
   background-position: center;
-  mask-image: radial-gradient(closest-side, black 35%, transparent 100%);
+  mask-image: radial-gradient(120% 90% at 50% 30%, black 30%, transparent 85%);
 }

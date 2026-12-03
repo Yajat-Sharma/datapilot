@@ -177,7 +177,7 @@ export function FileIntakeStage({
   const nameParts = selectedFile ? splitFilename(selectedFile.name) : null;
 
   return (
-    <section className="grid items-center gap-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] lg:gap-16 xl:gap-20">
+    <section className="grid items-stretch gap-10 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)] lg:gap-12 xl:gap-14">
       <div className="min-w-0">
       <div>
         <h1
