@@ -19,6 +19,12 @@ import type {
   UploadPreviewResponse,
 } from "@/types/upload";
 import type { CheckoutResponse, MeResponse } from "@/types/account";
+import type {
+  CreateMonthlyCheckResponse,
+  MonthlyCheckDefinition,
+  MonthlyCheckReport,
+} from "@/types/monthly";
+import type { RunDatasetStatsSnapshot } from "@/types/contracts";
 import { getAuthHeader } from "@/lib/supabase";
 
 export const API_BASE_URL =
@@ -503,4 +509,39 @@ export async function startCheckout(): Promise<string> {
   });
   const data = await parseApiResponse<CheckoutResponse>(response, "Couldn't start the checkout");
   return data.url;
+}
+
+/** Turns the dataset's current (cleaned) version into a monthly check and its baseline. */
+export async function createMonthlyCheck(
+  datasetId: string,
+  name: string
+): Promise<CreateMonthlyCheckResponse> {
+  const response = await safeFetch(`${API_BASE_URL}/api/monthly-checks`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ dataset_id: datasetId, name }),
+  });
+  return parseApiResponse<CreateMonthlyCheckResponse>(response, "Couldn't save the monthly check");
+}
+
+/** Re-applies a check's saved fixes to an uploaded dataset and compares it with last time. */
+export async function runMonthlyCheck(
+  datasetId: string,
+  definition: MonthlyCheckDefinition,
+  previous: RunDatasetStatsSnapshot | null,
+  previousLabel: string | null,
+  signal?: AbortSignal
+): Promise<MonthlyCheckReport> {
+  const response = await safeFetch(`${API_BASE_URL}/api/monthly-checks/run`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({
+      dataset_id: datasetId,
+      definition,
+      previous,
+      previous_label: previousLabel,
+    }),
+    signal,
+  });
+  return parseApiResponse<MonthlyCheckReport>(response, "Couldn't run the monthly check");
 }

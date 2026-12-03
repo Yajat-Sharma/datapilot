@@ -8,6 +8,7 @@ from app.api.routes.contracts import router as contracts_router
 from app.api.routes.datasets import router as datasets_router
 from app.api.routes.eda import router as eda_router
 from app.api.routes.health import router as health_router
+from app.api.routes.monthly import router as monthly_router
 from app.api.routes.upload import router as upload_router
 from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
@@ -38,6 +39,7 @@ def create_app() -> FastAPI:
     app.include_router(eda_router)
     app.include_router(contracts_router)
     app.include_router(account_router)
+    app.include_router(monthly_router)
 
     return app
 

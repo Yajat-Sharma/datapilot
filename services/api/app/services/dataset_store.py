@@ -63,6 +63,14 @@ class DatasetSession:
         ]
 
 
+def session_operations(session: DatasetSession) -> list[CleaningOperation]:
+    """Every cleaning operation applied to reach the session's current version, in order."""
+    operations: list[CleaningOperation] = []
+    for snap in session.snapshots[1:]:
+        operations.extend(snap.operations_applied)
+    return operations
+
+
 def _stale_version_error(expected: int, actual: int) -> CleaningValidationError:
     return CleaningValidationError(
         f"The dataset changed while these steps were being prepared (expected v{expected}, now v{actual}). "

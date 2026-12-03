@@ -54,4 +54,6 @@ export interface PdfUploadResponse {
 export interface RecentAnalysisRecord extends UploadPreviewResponse {
   id: string;
   uploaded_at: string;
+  /** The Google Sheets link it was imported from, if any. */
+  source_url?: string | null;
 }

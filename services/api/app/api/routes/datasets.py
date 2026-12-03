@@ -13,7 +13,6 @@ from app.api.routes.eda import purge_eda_cache
 
 from app.core.config import Settings, get_settings
 from app.schemas.cleaning import (
-    CleaningOperation,
     CleaningRecipeResponse,
     CleaningRequest,
     CleaningResponse,
@@ -21,7 +20,7 @@ from app.schemas.cleaning import (
 )
 from app.schemas.profiling import DatasetProfileReport
 from app.services.cleaner import compute_snapshot_diff, run_cleaning_pipeline
-from app.services.dataset_store import DatasetStore, get_dataset_store
+from app.services.dataset_store import DatasetStore, get_dataset_store, session_operations
 from app.services.recipe_generator import generate_pandas_recipe_script
 from app.services.recipe_runtime import escape_spreadsheet_formulas
 from app.services.serializers import dataframe_to_preview_rows
@@ -271,9 +270,7 @@ def get_cleaning_recipe(
 ) -> CleaningRecipeResponse:
     """Return the reproducible JSON cleaning pipeline and standalone Pandas Python script."""
     session = store.get_session(dataset_id)
-    operations: list[CleaningOperation] = []
-    for snap in session.snapshots[1:]:
-        operations.extend(snap.operations_applied)
+    operations = session_operations(session)
 
     python_script = generate_pandas_recipe_script(session.filename, operations)
     summary = (

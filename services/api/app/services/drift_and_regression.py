@@ -18,7 +18,6 @@ from app.schemas.contracts import (
     SchemaDriftReport,
     SchemaExpectationColumn,
 )
-from app.services.contract_store import StoredRunEntry
 from app.services.contract_validator import _missing_mask
 from app.services.profiler import _infer_column_type
 
@@ -224,11 +223,13 @@ def compute_schema_drift(
 
 def compute_regression_report(
     current_stats: RunDatasetStatsSnapshot,
-    previous_run: StoredRunEntry | None,
+    previous_stats: RunDatasetStatsSnapshot | None,
     monitored_kpi_columns: list[str],
+    previous_label: str | None = None,
+    previous_run_id: str | None = None,
 ) -> RegressionReport:
-    """Compare current run stats against previous actual stored run, distinguishing shift from errors."""
-    if previous_run is None:
+    """Compare current run stats against the previous run's stats, distinguishing shift from errors."""
+    if previous_stats is None:
         return RegressionReport(
             has_previous_run=False,
             row_count_after=current_stats.row_count,
@@ -236,8 +237,8 @@ def compute_regression_report(
             duplicate_count_after=current_stats.duplicate_row_count,
         )
 
-    prev_stats = previous_run.stats_snapshot
-    prev_label = f"{previous_run.record.filename} (v{previous_run.record.dataset_version})"
+    prev_stats = previous_stats
+    prev_label = previous_label or "the previous run"
     row_delta = current_stats.row_count - prev_stats.row_count
     row_delta_pct = _pct_delta(float(prev_stats.row_count), float(current_stats.row_count))
     missing_delta = round(current_stats.missing_percentage - prev_stats.missing_percentage, 2)
@@ -345,7 +346,7 @@ def compute_regression_report(
 
     return RegressionReport(
         has_previous_run=True,
-        previous_run_id=previous_run.record.run_id,
+        previous_run_id=previous_run_id,
         previous_run_label=prev_label,
         row_count_before=prev_stats.row_count,
         row_count_after=current_stats.row_count,

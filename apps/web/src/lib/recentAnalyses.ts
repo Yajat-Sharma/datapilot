@@ -17,13 +17,17 @@ export function loadRecentAnalyses(): RecentAnalysisRecord[] {
   }
 }
 
-export function saveRecentAnalysis(upload: UploadPreviewResponse): RecentAnalysisRecord[] {
+export function saveRecentAnalysis(
+  upload: UploadPreviewResponse,
+  sourceUrl: string | null = null
+): RecentAnalysisRecord[] {
   const existing = loadRecentAnalyses();
   // Only metadata is kept in browser storage: client data rows stay on the server, which
   // expires them, instead of persisting indefinitely on this device.
   const nextRecord: RecentAnalysisRecord = {
     ...upload,
     preview_rows: [],
+    source_url: sourceUrl,
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     uploaded_at: new Date().toISOString(),
   };

@@ -12,6 +12,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { UploadResultView } from "@/components/UploadResultView";
+import { SaveMonthlyCheckCard } from "@/components/monthly/SaveMonthlyCheckCard";
 import { formatBytes, splitFilename } from "@/lib/api";
 import type { DatasetStateResponse } from "@/types/quality";
 import type { PdfUploadResponse } from "@/types/upload";
@@ -265,6 +266,8 @@ export function ActionChoiceView({ datasetState, pdfOnlyResult }: ActionChoiceVi
           </div>
         </Link>
       </div>
+
+      <SaveMonthlyCheckCard datasetState={datasetState} />
 
       {showPreview && (
         <UploadResultView

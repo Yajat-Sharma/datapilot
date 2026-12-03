@@ -159,6 +159,15 @@ export interface RegressionReport {
   summary: string;
 }
 
+export interface RunDatasetStatsSnapshot {
+  row_count: number;
+  column_count: number;
+  missing_percentage: number;
+  duplicate_row_count: number;
+  schema_columns: SchemaExpectationColumn[];
+  numeric_stats: Record<string, Record<string, number | null>>;
+}
+
 export interface ContractRunRecord {
   run_id: string;
   contract_id: string;

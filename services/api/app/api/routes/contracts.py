@@ -25,6 +25,7 @@ from app.services.contract_validator import (
     evaluate_contract_rules,
 )
 from app.services.dataset_store import DatasetStore, get_dataset_store
+from app.services.run_summary import summarize_run
 from app.services.drift_and_regression import (
     capture_run_stats_snapshot,
     compute_regression_report,
@@ -193,53 +194,17 @@ def validate_dataset_against_contract(
     previous_run = contract_store.get_latest_run(contract_id, owner=owner)
     regression = compute_regression_report(
         current_stats=current_stats,
-        previous_run=previous_run,
+        previous_stats=previous_run.stats_snapshot if previous_run else None,
         monitored_kpi_columns=contract.monitored_kpi_columns,
+        previous_label=(
+            f"{previous_run.record.filename} (v{previous_run.record.dataset_version})"
+            if previous_run
+            else None
+        ),
+        previous_run_id=previous_run.record.run_id if previous_run else None,
     )
 
-    passed_count = sum(1 for r in rule_results if r.passed)
-    error_failures = sum(1 for r in rule_results if not r.passed and r.severity == "error")
-    warning_failures = sum(1 for r in rule_results if not r.passed and r.severity == "warning")
-    drift_breaking = bool(schema_drift.removed_columns or schema_drift.type_changes)
-    regression_errors = any(
-        d.change_kind == "potential_data_error" for d in regression.numeric_distribution_changes
-    )
-
-    if error_failures > 0 or drift_breaking:
-        overall_status = "failed"
-    elif warning_failures > 0 or schema_drift.has_drift or regression_errors:
-        overall_status = "warning"
-    else:
-        overall_status = "passed"
-
-    important_issues: list[str] = []
-    for res in rule_results:
-        if not res.passed:
-            important_issues.append(f"[{res.severity.upper()}] {res.rule_name}: {res.actual_result}")
-    if schema_drift.removed_columns:
-        important_issues.append(
-            f"Removed baseline column(s): {', '.join(schema_drift.removed_columns)}"
-        )
-    if schema_drift.type_changes:
-        important_issues.append(
-            "Column type change(s): "
-            + ", ".join(f"{tc.column} ({tc.previous_type} -> {tc.current_type})" for tc in schema_drift.type_changes)
-        )
-    for dist_delta in regression.numeric_distribution_changes:
-        if dist_delta.change_kind == "potential_data_error":
-            important_issues.append(f"{dist_delta.column}: {dist_delta.explanation}")
-
-    if overall_status == "passed":
-        summary_headline = f"All {len(rule_results)} contract check(s) passed for '{session.filename}'."
-    elif overall_status == "warning":
-        summary_headline = (
-            f"Passed critical checks with warnings: {passed_count}/{len(rule_results)} rules passed."
-        )
-    else:
-        summary_headline = (
-            f"Validation failed: {error_failures} blocking rule(s) failed"
-            + (" and schema drift detected." if drift_breaking else ".")
-        )
+    summary = summarize_run(rule_results, schema_drift, regression, session.filename)
 
     run_record = ContractRunRecord(
         run_id=uuid4().hex[:16],
@@ -250,13 +215,13 @@ def validate_dataset_against_contract(
         filename=session.filename,
         dataset_version=snapshot.version,
         executed_at=datetime.now(timezone.utc).isoformat(),
-        overall_status=overall_status,  # type: ignore[arg-type]
-        passed_rules_count=passed_count,
-        failed_rules_count=error_failures,
-        warning_rules_count=warning_failures,
+        overall_status=summary.overall_status,  # type: ignore[arg-type]
+        passed_rules_count=summary.passed_count,
+        failed_rules_count=summary.error_failures,
+        warning_rules_count=summary.warning_failures,
         total_rules_count=len(rule_results),
-        summary_headline=summary_headline,
-        important_issues=important_issues[:10],
+        summary_headline=summary.summary_headline,
+        important_issues=summary.important_issues[:10],
         rule_results=rule_results,
         schema_drift=schema_drift,
         regression=regression,

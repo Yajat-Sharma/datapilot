@@ -22,6 +22,9 @@ import {
   uploadPdfFile,
 } from "@/lib/api";
 import { RecentAnalysesSection } from "@/components/RecentAnalysesSection";
+import { MonthlyChecksSection } from "@/components/monthly/MonthlyChecksSection";
+import { deleteMonthlyCheck, loadMonthlyChecks } from "@/lib/monthlyChecks";
+import type { SavedMonthlyCheck } from "@/types/monthly";
 import {
   clearRecentAnalyses,
   loadRecentAnalyses,
@@ -96,10 +99,12 @@ export default function HomePage() {
   // The source being analyzed, for Retry.
   const sourceRef = useRef<AnalysisSource | null>(null);
   const [recentItems, setRecentItems] = useState<RecentAnalysisRecord[]>([]);
+  const [monthlyChecks, setMonthlyChecks] = useState<SavedMonthlyCheck[]>([]);
 
   // Read after mount: localStorage isn't available during server rendering.
   useEffect(() => {
     setRecentItems(loadRecentAnalyses());
+    setMonthlyChecks(loadMonthlyChecks());
   }, []);
 
   useEffect(() => {
@@ -256,7 +261,7 @@ export default function HomePage() {
         if (signal.aborted) return;
         setApiHealth("online");
         datasetId = imported.dataset_id ?? null;
-        saveRecentAnalysis(imported);
+        saveRecentAnalysis(imported, source.url);
       } else if (file && lowerName.endsWith(".pdf")) {
         const pdfResult = await uploadPdfFile(file, signal);
         if (signal.aborted) return;
@@ -402,6 +407,17 @@ export default function HomePage() {
                 : null
             }
           />
+          {monthlyChecks.length > 0 && !selectedFile && (
+            <div className="mt-16">
+              <MonthlyChecksSection
+                checks={monthlyChecks}
+                onRemove={(id) => {
+                  deleteMonthlyCheck(id);
+                  setMonthlyChecks(loadMonthlyChecks());
+                }}
+              />
+            </div>
+          )}
           {recentItems.length > 0 && !selectedFile && (
             <div className="mt-16">
               <RecentAnalysesSection
