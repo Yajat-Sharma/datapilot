@@ -34,7 +34,7 @@ describe("DataPilot Redesigned Intake & Processing Journey (Screens 1 & 2)", () 
     expect(
       screen.getByRole("heading", { name: /Turn a messy spreadsheet into clean data/i })
     ).toBeInTheDocument();
-    expect(screen.getByText(/Upload a CSV, or a PDF with tables/i)).toBeInTheDocument();
+    expect(screen.getByText(/Upload a CSV, an Excel workbook or a PDF with tables/i)).toBeInTheDocument();
     expect(screen.getByText("No account required")).toBeInTheDocument();
 
     // Stage a valid CSV file without auto-uploading
@@ -54,7 +54,7 @@ describe("DataPilot Redesigned Intake & Processing Journey (Screens 1 & 2)", () 
 
     // Remove clears the staged file
     fireEvent.click(screen.getByRole("button", { name: /Remove/i }));
-    expect(screen.getByText(/Drop a CSV or PDF here/i)).toBeInTheDocument();
+    expect(screen.getByText(/Drop a CSV, Excel or PDF file here/i)).toBeInTheDocument();
   });
 
   it("rejects unsupported extensions client-side before sending any upload request", async () => {
@@ -71,7 +71,7 @@ describe("DataPilot Redesigned Intake & Processing Journey (Screens 1 & 2)", () 
     const badFile = new File(["hello"], "notes.txt", { type: "text/plain" });
     fireEvent.change(input, { target: { files: [badFile] } });
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/Please choose a \.csv or \.pdf file/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Please choose a \.csv, \.xlsx or \.pdf file/i);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 

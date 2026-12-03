@@ -4,7 +4,7 @@
 
 **Turn a messy spreadsheet into clean data and clear answers.**
 
-Upload a CSV, or a PDF with tables. DataPilot finds the problems, lets you fix them with a preview and an undo button, and shows you what the numbers say.
+Upload a CSV, an Excel workbook or a PDF with tables, or paste a Google Sheets link. DataPilot finds the problems, lets you fix them with a preview and an undo button, and shows you what the numbers say.
 
 [**Try it live →**](https://datapilot-huog.vercel.app/)
 
@@ -35,7 +35,7 @@ No account, no setup. Uploads are kept in memory for a limited time and can be d
 
 ## How it works
 
-1. **Upload** a CSV, or a PDF with tables (up to 10 MB). No file handy? Use **Try a sample file**.
+1. **Upload** a CSV, an Excel workbook (.xlsx: pick the sheet, title rows above the table are skipped) or a PDF with tables, up to 25 MB. Or paste a Google Sheets link shared as "Anyone with the link". No file handy? Use **Try a sample file**.
 2. **Choose** what you want: clean the data, explore it, or open the dashboard.
 3. **Preview** each fix and apply the ones you want.
 4. **Export** the clean file, a report or a reusable recipe.

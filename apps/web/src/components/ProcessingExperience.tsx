@@ -35,7 +35,10 @@ export const PROCESSING_STEPS: ProcessingStepItem[] = [
 ];
 
 interface ProcessingExperienceProps {
-  file: File;
+  /** What's being analyzed: a file name, or a label such as "Google Sheet". */
+  sourceName: string;
+  /** Size in bytes when known (not for a Google Sheets link before it downloads). */
+  sourceSizeBytes?: number | null;
   activeStep: ProcessingStepKey;
   errorMessage: string | null;
   onRetry: () => void;
@@ -43,7 +46,8 @@ interface ProcessingExperienceProps {
 }
 
 export function ProcessingExperience({
-  file,
+  sourceName,
+  sourceSizeBytes,
   activeStep,
   errorMessage,
   onRetry,
@@ -91,7 +95,8 @@ export function ProcessingExperience({
         </h1>
 
         <p className="mt-1.5 text-sm text-[#6e6e73]">
-          {file.name} ({formatBytes(file.size)})
+          {sourceName}
+          {typeof sourceSizeBytes === "number" ? ` (${formatBytes(sourceSizeBytes)})` : ""}
         </p>
       </div>
 

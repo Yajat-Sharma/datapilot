@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { HeroCleanupDemo } from "@/components/HeroCleanupDemo";
+import type { ExcelSheetInfo } from "@/types/upload";
 import { formatBytes, splitFilename } from "@/lib/api";
 
 async function readCsvSliceText(file: File): Promise<string> {
@@ -82,7 +83,16 @@ interface FileIntakeStageProps {
   onClearError: () => void;
   onAnalyze: () => void;
   onTrySample?: () => void;
+  /** Excel only: the workbook's visible sheets (null until listed). */
+  excelSheets?: ExcelSheetInfo[] | null;
+  selectedSheet?: string | null;
+  sheetsLoading?: boolean;
+  onSelectSheet?: (sheet: string) => void;
+  /** Import a Google Sheet shared as "Anyone with the link". */
+  onImportSheetLink?: (url: string) => void;
 }
+
+const GOOGLE_SHEETS_PREFIX = "https://docs.google.com/spreadsheets/";
 
 export function FileIntakeStage({
   maxUploadMb,
@@ -93,8 +103,28 @@ export function FileIntakeStage({
   onClearError,
   onAnalyze,
   onTrySample,
+  excelSheets = null,
+  selectedSheet = null,
+  sheetsLoading = false,
+  onSelectSheet,
+  onImportSheetLink,
 }: FileIntakeStageProps) {
   const inputId = useId();
+  const sheetSelectId = useId();
+  const linkInputId = useId();
+  const [sheetLinkDraft, setSheetLinkDraft] = useState("");
+  const [sheetLinkError, setSheetLinkError] = useState<string | null>(null);
+
+  const submitSheetLink = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const url = sheetLinkDraft.trim();
+    if (!url.startsWith(GOOGLE_SHEETS_PREFIX)) {
+      setSheetLinkError("Paste a link that starts with https://docs.google.com/spreadsheets/");
+      return;
+    }
+    setSheetLinkError(null);
+    onImportSheetLink?.(url);
+  };
   const inputRef = useRef<HTMLInputElement>(null);
   const fileTokenRef = useRef<HTMLDivElement>(null);
   const analyzeBtnRef = useRef<HTMLButtonElement>(null);
@@ -129,6 +159,7 @@ export function FileIntakeStage({
       setPreviewRows(null);
       return;
     }
+    if (selectedFile.name.toLowerCase().endsWith(".xlsx")) return;
     if (selectedFile.name.toLowerCase().endsWith(".pdf")) {
       const url = URL.createObjectURL(selectedFile);
       window.open(url, "_blank", "noopener,noreferrer");
@@ -174,6 +205,8 @@ export function FileIntakeStage({
   };
 
   const isPdf = selectedFile ? selectedFile.name.toLowerCase().endsWith(".pdf") : false;
+  const isExcel = selectedFile ? selectedFile.name.toLowerCase().endsWith(".xlsx") : false;
+  const kindLabel = isPdf ? "PDF Document" : isExcel ? "Excel Workbook" : "CSV Dataset";
   const nameParts = selectedFile ? splitFilename(selectedFile.name) : null;
 
   return (
@@ -188,8 +221,8 @@ export function FileIntakeStage({
           Turn a messy spreadsheet into clean data and clear answers.
         </h1>
         <p className="mt-4 max-w-lg text-base leading-relaxed text-pretty text-[var(--ink-secondary)] sm:text-lg">
-          Upload a CSV, or a PDF with tables. DataPilot tidies it up, checks its quality and
-          charts what the numbers say.
+          Upload a CSV, an Excel workbook or a PDF with tables, or paste a Google Sheets link.
+          DataPilot tidies it up, checks its quality and charts what the numbers say.
         </p>
       </div>
 
@@ -202,7 +235,7 @@ export function FileIntakeStage({
           ref={inputRef}
           id={inputId}
           type="file"
-          accept=".csv,.pdf,text/csv,application/pdf"
+          accept=".csv,.xlsx,.pdf,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           aria-label="Upload a CSV or PDF file"
           onChange={handleInputChange}
           className="visually-hidden"
@@ -231,7 +264,7 @@ export function FileIntakeStage({
             </div>
 
             <p className="text-base font-medium text-[var(--ink-primary)]">
-              {isDragging ? "Drop it to get started" : "Drop a CSV or PDF here"}
+              {isDragging ? "Drop it to get started" : "Drop a CSV, Excel or PDF file here"}
             </p>
             <p className="mt-1 text-sm text-[var(--ink-secondary)]">
               or pick one from your computer
@@ -258,6 +291,52 @@ export function FileIntakeStage({
                 </button>
               )}
             </div>
+
+            {onImportSheetLink && (
+              <form
+                onSubmit={submitSheetLink}
+                noValidate
+                className="mt-6 w-full max-w-md border-t border-[var(--border-hairline)] pt-5 text-left"
+              >
+                <label
+                  htmlFor={linkInputId}
+                  className="block text-xs font-medium text-[var(--ink-secondary)]"
+                >
+                  Or paste a Google Sheets link
+                </label>
+                <div className="mt-2 flex gap-2">
+                  <input
+                    id={linkInputId}
+                    type="url"
+                    inputMode="url"
+                    autoComplete="off"
+                    spellCheck={false}
+                    placeholder="https://docs.google.com/spreadsheets/d/…"
+                    value={sheetLinkDraft}
+                    onChange={(event) => {
+                      setSheetLinkDraft(event.target.value);
+                      if (sheetLinkError) setSheetLinkError(null);
+                    }}
+                    aria-invalid={sheetLinkError ? true : undefined}
+                    aria-describedby={`${linkInputId}-hint`}
+                    className="min-h-10 min-w-0 flex-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-tertiary)] focus:border-[var(--accent-ink)] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!sheetLinkDraft.trim()}
+                    className="inline-flex min-h-10 shrink-0 items-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-sm font-medium text-[var(--ink-primary)] transition-colors hover:border-[var(--accent-ink)] hover:text-[var(--accent-ink)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-[var(--border-strong)] disabled:hover:text-[var(--ink-primary)]"
+                  >
+                    Import
+                  </button>
+                </div>
+                <p
+                  id={`${linkInputId}-hint`}
+                  className={`mt-2 text-xs ${sheetLinkError ? "text-rose-600" : "text-[var(--ink-tertiary)]"}`}
+                >
+                  {sheetLinkError ?? "The sheet must be shared as \"Anyone with the link\". The tab in the link is imported."}
+                </p>
+              </form>
+            )}
           </div>
         ) : (
           <div
@@ -293,10 +372,50 @@ export function FileIntakeStage({
                       </p>
                     )}
                     <p className="mt-0.5 text-xs tabular-nums text-[var(--ink-secondary)]">
-                      {isPdf ? "PDF Document" : "CSV Dataset"} · {formatBytes(selectedFile.size)}
+                      {kindLabel} · {formatBytes(selectedFile.size)}
                     </p>
                   </div>
                 </div>
+
+                {isExcel && (
+                  <div
+                    className={`mt-4 transition-opacity duration-200 ${isLaunching ? "opacity-0" : ""}`}
+                  >
+                    {sheetsLoading ? (
+                      <p role="status" className="text-xs text-[var(--ink-secondary)]">
+                        Reading sheets…
+                      </p>
+                    ) : excelSheets && excelSheets.length > 1 ? (
+                      <div>
+                        <label
+                          htmlFor={sheetSelectId}
+                          className="block text-xs font-medium text-[var(--ink-secondary)]"
+                        >
+                          Sheet to analyze
+                        </label>
+                        <select
+                          id={sheetSelectId}
+                          value={selectedSheet ?? ""}
+                          onChange={(event) => onSelectSheet?.(event.target.value)}
+                          className="mt-1.5 min-h-10 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none sm:w-auto sm:min-w-64"
+                        >
+                          {excelSheets.map((sheet) => (
+                            <option key={sheet.name} value={sheet.name}>
+                              {sheet.name}{" "}
+                              {sheet.row_count_estimate > 0
+                                ? `(~${sheet.row_count_estimate.toLocaleString()} rows × ${sheet.column_count_estimate} columns)`
+                                : "(no data)"}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    ) : excelSheets && excelSheets.length === 1 ? (
+                      <p className="text-xs text-[var(--ink-secondary)]">
+                        Sheet: <span className="font-medium text-[var(--ink-primary)]">{excelSheets[0].name}</span>
+                      </p>
+                    ) : null}
+                  </div>
+                )}
 
                 {isLaunching && (
                   <>
@@ -369,6 +488,7 @@ export function FileIntakeStage({
                   isLaunching ? "pointer-events-none scale-95 opacity-0" : ""
                 }`}
               >
+                {!isExcel && (
                 <button
                   type="button"
                   aria-label={isPdf ? "Open PDF file" : "Open CSV preview"}
@@ -383,6 +503,7 @@ export function FileIntakeStage({
                     </span>
                   </span>
                 </button>
+                )}
                 <button
                   type="button"
                   aria-label="Replace selected file"
@@ -469,9 +590,10 @@ export function FileIntakeStage({
                 <button
                   ref={analyzeBtnRef}
                   type="button"
-                  disabled={isLaunching}
+                  disabled={isLaunching || sheetsLoading}
+                  aria-busy={sheetsLoading || undefined}
                   onClick={onAnalyze}
-                  className={`group/analyze relative inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-[#0071e3] px-6 py-2.5 text-sm font-medium text-white shadow-sm transition-all duration-200 ease-out sm:w-auto ${
+                  className={`group/analyze relative inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-[#0071e3] px-6 py-2.5 text-sm font-medium text-white shadow-sm transition-all duration-200 ease-out disabled:cursor-wait sm:w-auto ${sheetsLoading ? "opacity-60" : ""} ${
                     isLaunching
                       ? "scale-[0.98] bg-[#0077ed] shadow-[0_0_0_4px_rgba(0,113,227,0.16),0_10px_24px_-6px_rgba(0,113,227,0.45)]"
                       : "hover:-translate-y-0.5 hover:bg-[#0077ed] hover:shadow-[0_10px_22px_-6px_rgba(0,113,227,0.42)] active:translate-y-0 active:scale-[0.97]"
@@ -523,7 +645,7 @@ export function FileIntakeStage({
           </li>
           <li className="flex items-center gap-2">
             <FileText className="size-3.5 shrink-0 text-[var(--accent-ink)]" aria-hidden="true" />
-            <span>CSV &amp; PDF supported</span>
+            <span>CSV, Excel &amp; PDF</span>
           </li>
           <li className="flex items-center gap-2">
             <HardDrive className="size-3.5 shrink-0 text-[var(--accent-ink)]" aria-hidden="true" />

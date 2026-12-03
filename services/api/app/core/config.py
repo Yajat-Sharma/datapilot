@@ -13,8 +13,8 @@ class Settings(BaseSettings):
     api_host: str = "127.0.0.1"
     api_port: int = 8000
 
-    # Maximum allowed CSV upload size in megabytes (10 MB default for Phase 1).
-    max_upload_size_mb: int = Field(default=10, ge=1, le=500)
+    # Maximum upload size in megabytes, for CSV, Excel, PDF and Google Sheets imports.
+    max_upload_size_mb: int = Field(default=25, ge=1, le=500)
 
     # Number of rows returned in the upload preview.
     preview_row_limit: int = Field(default=10, ge=1, le=100)

@@ -12,7 +12,12 @@ import type {
   DatasetProfileReport,
   DatasetStateResponse,
 } from "@/types/quality";
-import type { HealthResponse, PdfUploadResponse, UploadPreviewResponse } from "@/types/upload";
+import type {
+  ExcelSheetListResponse,
+  HealthResponse,
+  PdfUploadResponse,
+  UploadPreviewResponse,
+} from "@/types/upload";
 
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") || "http://127.0.0.1:8000";
@@ -86,6 +91,50 @@ export async function uploadCsvFile(
   });
 
   return parseApiResponse<UploadPreviewResponse>(response, "Upload failed");
+}
+
+/** Lists a workbook's visible sheets. Nothing is stored on the server. */
+export async function listExcelSheets(
+  file: File,
+  signal?: AbortSignal
+): Promise<ExcelSheetListResponse> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const response = await safeFetch(`${API_BASE_URL}/api/upload/excel/sheets`, {
+    method: "POST",
+    body: formData,
+    signal,
+  });
+  return parseApiResponse<ExcelSheetListResponse>(response, "Couldn't read the workbook");
+}
+
+export async function uploadExcelFile(
+  file: File,
+  sheet: string | null,
+  signal?: AbortSignal
+): Promise<UploadPreviewResponse> {
+  const formData = new FormData();
+  formData.append("file", file);
+  if (sheet) formData.append("sheet", sheet);
+  const response = await safeFetch(`${API_BASE_URL}/api/upload/excel`, {
+    method: "POST",
+    body: formData,
+    signal,
+  });
+  return parseApiResponse<UploadPreviewResponse>(response, "Excel upload failed");
+}
+
+export async function importGoogleSheet(
+  url: string,
+  signal?: AbortSignal
+): Promise<UploadPreviewResponse> {
+  const response = await safeFetch(`${API_BASE_URL}/api/import/google-sheet`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ url }),
+    signal,
+  });
+  return parseApiResponse<UploadPreviewResponse>(response, "Google Sheets import failed");
 }
 
 export async function uploadPdfFile(file: File, signal?: AbortSignal): Promise<PdfUploadResponse> {

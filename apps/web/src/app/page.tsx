@@ -15,7 +15,10 @@ import {
   fetchDatasetProfile,
   fetchDatasetState,
   fetchHealth,
+  importGoogleSheet,
+  listExcelSheets,
   uploadCsvFile,
+  uploadExcelFile,
   uploadPdfFile,
 } from "@/lib/api";
 import { RecentAnalysesSection } from "@/components/RecentAnalysesSection";
@@ -25,10 +28,25 @@ import {
   removeRecentAnalysis,
   saveRecentAnalysis,
 } from "@/lib/recentAnalyses";
-import type { RecentAnalysisRecord } from "@/types/upload";
+import type { ExcelSheetInfo, RecentAnalysisRecord } from "@/types/upload";
 import { createSampleCsvFile } from "@/lib/sampleData";
 
-const DEFAULT_MAX_UPLOAD_MB = 10;
+const DEFAULT_MAX_UPLOAD_MB = 25;
+
+/** What the user asked to analyze: a local file (and, for Excel, a sheet) or a Google Sheets link. */
+type AnalysisSource =
+  | { kind: "file"; file: File; sheet: string | null }
+  | { kind: "gsheet"; url: string };
+
+function isSameSource(a: AnalysisSource, b: AnalysisSource): boolean {
+  if (a.kind === "file" && b.kind === "file") return a.file === b.file && a.sheet === b.sheet;
+  if (a.kind === "gsheet" && b.kind === "gsheet") return a.url === b.url;
+  return false;
+}
+
+function isExcelName(name: string): boolean {
+  return name.toLowerCase().endsWith(".xlsx");
+}
 
 export const PDF_SESSION_STORAGE_KEY = "datapilot_last_pdf_text_v1";
 
@@ -39,6 +57,13 @@ export default function HomePage() {
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [intakeError, setIntakeError] = useState<string | null>(null);
+  // Excel only: the workbook's sheets and the one to analyze.
+  const [excelSheets, setExcelSheets] = useState<ExcelSheetInfo[] | null>(null);
+  const [selectedSheet, setSelectedSheet] = useState<string | null>(null);
+  const [sheetsLoading, setSheetsLoading] = useState<boolean>(false);
+  const sheetsRequestRef = useRef<AbortController | null>(null);
+  // Set while a Google Sheets link is being imported (there's no local file then).
+  const [sheetLink, setSheetLink] = useState<string | null>(null);
 
   const [isLaunching, setIsLaunching] = useState<boolean>(false);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
@@ -49,8 +74,10 @@ export default function HomePage() {
   const inFlightRef = useRef<boolean>(false);
   // Aborts the in-flight upload and follow-up requests when the user cancels.
   const abortRef = useRef<AbortController | null>(null);
-  // The dataset already created for the selected file, so Retry resumes instead of re-uploading.
-  const uploadedRef = useRef<{ file: File; datasetId: string } | null>(null);
+  // The dataset already created for the current source, so Retry resumes instead of re-uploading.
+  const uploadedRef = useRef<{ source: AnalysisSource; datasetId: string } | null>(null);
+  // The source being analyzed, for Retry.
+  const sourceRef = useRef<AnalysisSource | null>(null);
   const [recentItems, setRecentItems] = useState<RecentAnalysisRecord[]>([]);
 
   // Read after mount: localStorage isn't available during server rendering.
@@ -62,6 +89,7 @@ export default function HomePage() {
     return () => {
       if (launchTimerRef.current) clearTimeout(launchTimerRef.current);
       if (navTimerRef.current) clearTimeout(navTimerRef.current);
+      sheetsRequestRef.current?.abort();
     };
   }, []);
 
@@ -84,8 +112,11 @@ export default function HomePage() {
 
   const validateFile = (file: File): string | null => {
     const lower = file.name.toLowerCase();
-    if (!lower.endsWith(".csv") && !lower.endsWith(".pdf")) {
-      return "Unsupported file format. Please choose a .csv or .pdf file.";
+    if (lower.endsWith(".xls")) {
+      return "Old .xls files aren't supported. Open the file in Excel and save it as .xlsx.";
+    }
+    if (!lower.endsWith(".csv") && !lower.endsWith(".pdf") && !lower.endsWith(".xlsx")) {
+      return "Unsupported file format. Please choose a .csv, .xlsx or .pdf file.";
     }
     if (file.size === 0) {
       return "The selected file is empty (0 bytes).";
@@ -97,7 +128,39 @@ export default function HomePage() {
     return null;
   };
 
+  const loadExcelSheets = (file: File) => {
+    sheetsRequestRef.current?.abort();
+    const controller = new AbortController();
+    sheetsRequestRef.current = controller;
+    setSheetsLoading(true);
+    listExcelSheets(file, controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setApiHealth("online");
+        setExcelSheets(result.sheets);
+        setSelectedSheet(result.default_sheet);
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        if (error instanceof ApiError && error.status === 0) setApiHealth("offline");
+        setSelectedFile(null);
+        setIntakeError(error instanceof Error ? error.message : "Couldn't read the workbook.");
+      })
+      .finally(() => {
+        if (sheetsRequestRef.current === controller) {
+          sheetsRequestRef.current = null;
+          setSheetsLoading(false);
+        }
+      });
+  };
+
   const handleSelectFile = (file: File | null) => {
+    sheetsRequestRef.current?.abort();
+    sheetsRequestRef.current = null;
+    setSheetsLoading(false);
+    setExcelSheets(null);
+    setSelectedSheet(null);
     if (!file) {
       setSelectedFile(null);
       return;
@@ -110,6 +173,7 @@ export default function HomePage() {
     setIntakeError(null);
     uploadedRef.current = null;
     setSelectedFile(file);
+    if (isExcelName(file.name)) loadExcelSheets(file);
   };
 
   const handleTrySample = () => {
@@ -118,9 +182,14 @@ export default function HomePage() {
     handleSelectFile(createSampleCsvFile());
   };
 
-  const runAnalysisPipeline = async (launchWait?: Promise<void>, reducedMotion = false) => {
-    if (!selectedFile || inFlightRef.current) return;
+  const runAnalysisPipeline = async (
+    source: AnalysisSource | null,
+    launchWait?: Promise<void>,
+    reducedMotion = false
+  ) => {
+    if (!source || inFlightRef.current) return;
     inFlightRef.current = true;
+    sourceRef.current = source;
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -152,14 +221,23 @@ export default function HomePage() {
     };
 
     try {
-      const isPdf = selectedFile.name.toLowerCase().endsWith(".pdf");
+      const file = source.kind === "file" ? source.file : null;
+      const lowerName = file?.name.toLowerCase() ?? "";
       let datasetId: string | null =
-        uploadedRef.current?.file === selectedFile ? uploadedRef.current.datasetId : null;
+        uploadedRef.current && isSameSource(uploadedRef.current.source, source)
+          ? uploadedRef.current.datasetId
+          : null;
 
       if (datasetId) {
-        // Retry after a later step failed: the file is already on the server.
-      } else if (isPdf) {
-        const pdfResult = await uploadPdfFile(selectedFile, signal);
+        // Retry after a later step failed: the data is already on the server.
+      } else if (source.kind === "gsheet") {
+        const imported = await importGoogleSheet(source.url, signal);
+        if (signal.aborted) return;
+        setApiHealth("online");
+        datasetId = imported.dataset_id ?? null;
+        saveRecentAnalysis(imported);
+      } else if (file && lowerName.endsWith(".pdf")) {
+        const pdfResult = await uploadPdfFile(file, signal);
         if (signal.aborted) return;
         setApiHealth("online");
         if (!pdfResult.has_tables || !pdfResult.dataset_id) {
@@ -183,8 +261,14 @@ export default function HomePage() {
           columns: pdfResult.columns,
           preview_rows: pdfResult.preview_rows,
         });
-      } else {
-        const uploadResult = await uploadCsvFile(selectedFile, signal);
+      } else if (file && lowerName.endsWith(".xlsx")) {
+        const excelResult = await uploadExcelFile(file, source.kind === "file" ? source.sheet : null, signal);
+        if (signal.aborted) return;
+        setApiHealth("online");
+        datasetId = excelResult.dataset_id ?? null;
+        saveRecentAnalysis(excelResult);
+      } else if (file) {
+        const uploadResult = await uploadCsvFile(file, signal);
         if (signal.aborted) return;
         setApiHealth("online");
         datasetId = uploadResult.dataset_id ?? null;
@@ -194,7 +278,7 @@ export default function HomePage() {
       if (!datasetId) {
         throw new ApiError("Backend did not return a dataset session identifier.");
       }
-      uploadedRef.current = { file: selectedFile, datasetId };
+      uploadedRef.current = { source, datasetId };
 
       setActiveStep("structure");
       await fetchDatasetState(datasetId, signal);
@@ -227,8 +311,19 @@ export default function HomePage() {
     }
   };
 
+  const handleImportSheetLink = (url: string) => {
+    if (isLaunching || isProcessing || inFlightRef.current) return;
+    handleSelectFile(null);
+    setIntakeError(null);
+    uploadedRef.current = null;
+    setSheetLink(url);
+    setIsProcessing(true);
+    void runAnalysisPipeline({ kind: "gsheet", url });
+  };
+
   const handleAnalyzeWithLaunch = () => {
-    if (!selectedFile || isLaunching || isProcessing || inFlightRef.current) return;
+    if (!selectedFile || sheetsLoading || isLaunching || isProcessing || inFlightRef.current) return;
+    const source: AnalysisSource = { kind: "file", file: selectedFile, sheet: selectedSheet };
 
     const prefersReducedMotion =
       typeof window !== "undefined" &&
@@ -237,7 +332,7 @@ export default function HomePage() {
     if (prefersReducedMotion) {
       setIsLaunching(false);
       setIsProcessing(true);
-      void runAnalysisPipeline(undefined, true);
+      void runAnalysisPipeline(source, undefined, true);
       return;
     }
 
@@ -252,7 +347,7 @@ export default function HomePage() {
       }, 850);
     });
 
-    void runAnalysisPipeline(launchWait, false);
+    void runAnalysisPipeline(source, launchWait, false);
   };
 
   return (
@@ -264,7 +359,7 @@ export default function HomePage() {
       <Navbar apiHealth={apiHealth} maxUploadMb={maxUploadMb} variant="minimal" />
 
       <main className="mx-auto flex min-h-[calc(100dvh-4rem)] max-w-6xl flex-col justify-center px-5 py-10 sm:px-8 sm:py-12">
-        {!isProcessing || !selectedFile ? (
+        {!isProcessing || (!selectedFile && !sheetLink) ? (
           <>
           <FileIntakeStage
             maxUploadMb={maxUploadMb}
@@ -275,6 +370,11 @@ export default function HomePage() {
             onClearError={() => setIntakeError(null)}
             onAnalyze={handleAnalyzeWithLaunch}
             onTrySample={handleTrySample}
+            excelSheets={excelSheets}
+            selectedSheet={selectedSheet}
+            sheetsLoading={sheetsLoading}
+            onSelectSheet={setSelectedSheet}
+            onImportSheetLink={handleImportSheetLink}
           />
           {recentItems.length > 0 && !selectedFile && (
             <div className="mt-16">
@@ -294,12 +394,19 @@ export default function HomePage() {
           </>
         ) : (
           <ProcessingExperience
-            file={selectedFile}
+            sourceName={
+              selectedFile
+                ? excelSheets && excelSheets.length > 1 && selectedSheet
+                  ? `${selectedFile.name} · ${selectedSheet}`
+                  : selectedFile.name
+                : "Google Sheet"
+            }
+            sourceSizeBytes={selectedFile?.size ?? null}
             activeStep={activeStep}
             errorMessage={processingError}
             onRetry={() => {
               setIsProcessing(true);
-              void runAnalysisPipeline();
+              void runAnalysisPipeline(sourceRef.current);
             }}
             onCancel={() => {
               abortRef.current?.abort();
@@ -323,6 +430,7 @@ export default function HomePage() {
               setIsLaunching(false);
               setIsProcessing(false);
               setProcessingError(null);
+              setSheetLink(null);
             }}
           />
         )}

@@ -30,6 +30,30 @@ class UploadPreviewResponse(BaseModel):
     preview_rows: list[dict[str, CellValue]] = Field(
         description="First N rows (up to 10) serialized safely as JSON objects."
     )
+    sheet_name: str | None = Field(
+        default=None, description="Worksheet the data came from, for Excel uploads."
+    )
+
+
+class ExcelSheetInfo(BaseModel):
+    """One visible worksheet in an uploaded workbook."""
+
+    name: str
+    row_count_estimate: int = Field(ge=0, description="Data rows below the first row, from the sheet's size.")
+    column_count_estimate: int = Field(ge=0)
+
+
+class ExcelSheetListResponse(BaseModel):
+    """Sheets offered for analysis by POST /api/upload/excel/sheets."""
+
+    sheets: list[ExcelSheetInfo]
+    default_sheet: str
+
+
+class GoogleSheetImportRequest(BaseModel):
+    """Body of POST /api/import/google-sheet."""
+
+    url: str = Field(min_length=1, max_length=2048)
 
 
 class PdfUploadResponse(BaseModel):

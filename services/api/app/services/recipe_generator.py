@@ -7,6 +7,7 @@ checks this for every operation type.
 """
 
 import inspect
+from pathlib import Path
 
 from app.schemas.cleaning import CleaningOperation
 from app.services import recipe_runtime, type_inference
@@ -55,6 +56,12 @@ def _embedded_module(module: object, title: str) -> list[str]:
         "# " + "=" * 76,
         inspect.getsource(module).rstrip(),  # type: ignore[arg-type]
     ]
+
+
+def csv_source_name(filename: str) -> str:
+    """Default input path for a recipe: the source itself if it's a CSV, else its CSV export."""
+    path = Path(filename)
+    return path.name if path.suffix.lower() == ".csv" else f"{path.stem or 'dataset'}.csv"
 
 
 def generate_pandas_recipe_script(filename: str, operations: list[CleaningOperation]) -> str:
@@ -106,7 +113,12 @@ def generate_pandas_recipe_script(filename: str, operations: list[CleaningOperat
         "",
         "",
         'if __name__ == "__main__":',
-        f"    source_path = sys.argv[1] if len(sys.argv) > 1 else {filename!r}",
+        *(
+            [f"    # The source was {Path(filename).suffix or 'not a CSV'}: export it as CSV first."]
+            if Path(filename).suffix.lower() != ".csv"
+            else []
+        ),
+        f"    source_path = sys.argv[1] if len(sys.argv) > 1 else {csv_source_name(filename)!r}",
         '    output_path = sys.argv[2] if len(sys.argv) > 2 else "cleaned_output.csv"',
         "    result_df = clean_dataset(load_dataset(source_path))",
         "    # Same spreadsheet-safety escaping as DataPilot's default export; drop it for raw values.",

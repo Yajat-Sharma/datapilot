@@ -15,6 +15,19 @@ export interface UploadPreviewResponse {
   column_count: number;
   columns: string[];
   preview_rows: Record<string, CellValue>[];
+  /** Worksheet the data came from, for Excel uploads. */
+  sheet_name?: string | null;
+}
+
+export interface ExcelSheetInfo {
+  name: string;
+  row_count_estimate: number;
+  column_count_estimate: number;
+}
+
+export interface ExcelSheetListResponse {
+  sheets: ExcelSheetInfo[];
+  default_sheet: string;
 }
 
 export interface PdfUploadResponse {
