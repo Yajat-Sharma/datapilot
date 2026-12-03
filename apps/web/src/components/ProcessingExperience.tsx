@@ -14,22 +14,22 @@ export interface ProcessingStepItem {
 export const PROCESSING_STEPS: ProcessingStepItem[] = [
   {
     key: "reading",
-    label: "Reading your file",
+    label: "Reading dataset",
     detail: "Validating format, size limits, and temporary storage",
   },
   {
     key: "structure",
-    label: "Understanding the data structure",
+    label: "Profiling columns",
     detail: "Extracting columns, row counts, and data types",
   },
   {
     key: "quality",
-    label: "Detecting data quality issues",
+    label: "Checking data quality",
     detail: "Scanning missing values, duplicates, and outliers",
   },
   {
     key: "preparing",
-    label: "Preparing analysis",
+    label: "Preparing insights",
     detail: "Computing descriptive statistics and relationships",
   },
 ];
@@ -58,15 +58,21 @@ export function ProcessingExperience({
   ];
   const activeIdx = stepOrder.indexOf(activeStep);
 
+  const isComplete = activeStep === "complete" && !errorMessage;
+
   return (
     <section
       aria-labelledby="processing-heading"
       aria-busy={!errorMessage && activeStep !== "complete"}
-      className="mx-auto max-w-xl rounded-3xl border border-black/8 bg-white p-8 shadow-[var(--shadow-card)] sm:p-10"
+      className={`mx-auto max-w-xl rounded-3xl border border-black/8 bg-white p-8 shadow-[var(--shadow-card)] sm:p-10 ${
+        isComplete ? "processing-stage-exit" : "processing-stage-enter"
+      }`}
     >
       <div className="flex flex-col items-center text-center">
         {!errorMessage ? (
-          <progress aria-label="Analyzing file" className="loading-spinner" />
+          <div className="processing-symbol-morph">
+            <progress aria-label="Analyzing file" className="loading-spinner" />
+          </div>
         ) : (
           <div
             aria-hidden="true"

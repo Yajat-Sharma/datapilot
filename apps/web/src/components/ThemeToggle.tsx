@@ -5,13 +5,6 @@ import { Moon, Sun } from "lucide-react";
 
 const STORAGE_KEY = "color-scheme";
 
-function getSystemScheme(): "light" | "dark" {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
-    return "light";
-  }
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
-
 function getStoredScheme(): "light" | "dark" | null {
   try {
     const val = window.localStorage.getItem(STORAGE_KEY);
@@ -24,7 +17,7 @@ function getStoredScheme(): "light" | "dark" | null {
 function syncMeta(scheme: "light" | "dark" | null) {
   const meta = document.querySelector('meta[name="color-scheme"]');
   if (meta) {
-    meta.setAttribute("content", scheme ?? "light dark");
+    meta.setAttribute("content", scheme ?? "light");
   }
 }
 
@@ -43,11 +36,10 @@ export function ThemeToggle() {
   }, []);
 
   const handleToggle = () => {
-    const system = getSystemScheme();
-    const current = getStoredScheme() ?? system;
+    const current = getStoredScheme() ?? "light";
     const target = current === "dark" ? "light" : "dark";
 
-    const nextStored = target === system ? null : target;
+    const nextStored = target === "light" ? null : target;
     try {
       if (nextStored) {
         window.localStorage.setItem(STORAGE_KEY, nextStored);
