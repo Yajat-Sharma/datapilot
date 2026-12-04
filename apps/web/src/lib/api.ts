@@ -4,7 +4,7 @@ import type {
   DataContract,
   DataContractBase,
 } from "@/types/contracts";
-import type { EdaReportResponse, GroupByResult } from "@/types/eda";
+import type { DashboardReviewResponse, EdaReportResponse, GroupByResult } from "@/types/eda";
 import type {
   AutoCleanResponse,
   CleaningOperation,
@@ -367,6 +367,32 @@ export async function fetchDatasetGroupBy(
     }
   );
   return parseApiResponse<GroupByResult>(response, "Failed to compute GroupBy aggregation");
+}
+
+/**
+ * Double-check the dashboard. DataPilot re-checks its own numbers, then (if the server has AI
+ * review switched on) an AI reads the computed summaries. Rows from the file are never sent.
+ */
+export async function requestDashboardReview(
+  datasetId: string,
+  source: EdaSource | null | undefined,
+  focus: { metric?: string | null; groupBy?: string | null },
+  signal?: AbortSignal
+): Promise<DashboardReviewResponse> {
+  const params = new URLSearchParams();
+  if (source === "cleaned") params.set("cleaned", "true");
+  else if (typeof source === "number") params.set("version", String(source));
+  const query = params.toString();
+  const response = await safeFetch(
+    `${API_BASE_URL}/api/datasets/${encodeURIComponent(datasetId)}/eda/review${query ? `?${query}` : ""}`,
+    {
+      method: "POST",
+      signal,
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ metric: focus.metric || null, group_by: focus.groupBy || null }),
+    }
+  );
+  return parseApiResponse<DashboardReviewResponse>(response, "Couldn't run the check");
 }
 
 // Contracts are scoped per browser workspace until accounts exist: each browser keeps a random

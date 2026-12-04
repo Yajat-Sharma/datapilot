@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     ai_api_base_url: str = "https://api.openai.com/v1"
     ai_model: str = "gpt-4o-mini"
     ai_timeout_seconds: float = Field(default=8.0, ge=1.0, le=30.0)
+    # End-of-dashboard AI review. Needs ai_api_key; sends computed summaries only, never rows.
+    ai_review_enabled: bool = True
+    ai_review_timeout_seconds: float = Field(default=20.0, ge=1.0, le=60.0)
 
     # Accounts (Supabase Auth + Postgres). Leave unset to run without accounts: everyone is Free.
     supabase_url: str | None = None

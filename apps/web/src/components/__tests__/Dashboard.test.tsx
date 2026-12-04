@@ -34,7 +34,7 @@ describe("DataPilot Redesigned Intake & Processing Journey (Screens 1 & 2)", () 
     expect(
       screen.getByRole("heading", { name: /Clean up a messy spreadsheet. No prompts needed./i })
     ).toBeInTheDocument();
-    expect(screen.getByText(/Your file never goes to an AI/i)).toBeInTheDocument();
+    expect(screen.getByText(/Your rows are never sent to an AI/i)).toBeInTheDocument();
     expect(screen.getByText("No account required")).toBeInTheDocument();
 
     // Stage a valid CSV file without auto-uploading

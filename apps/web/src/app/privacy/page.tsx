@@ -27,6 +27,11 @@ export default function PrivacyPage() {
             For a Google Sheets link, we download only the tab the link points to, once, when you click
             Import.
           </li>
+          <li>
+            Cleaning and analysis run on our server with fixed rules, not AI. The optional “Check with AI”
+            button on the Dashboard sends an AI provider computed summaries only (counts, totals, averages,
+            common category values and our findings), never rows from your file, and only when you click it.
+          </li>
           <li>We don’t sell your data, share it with advertisers, or use it to train AI models.</li>
         </ul>
       </section>

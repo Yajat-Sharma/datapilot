@@ -4,9 +4,9 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { AlertCircle, ArrowLeft, Compass, FileSpreadsheet } from "lucide-react";
+import { AlertCircle, ArrowLeft, FileSpreadsheet } from "lucide-react";
 import { Navbar, type ApiHealthState } from "@/components/Navbar";
-import { ApiError, fetchDatasetEda, fetchHealth, splitFilename } from "@/lib/api";
+import { ApiError, fetchDatasetEda, fetchHealth, splitFilename, type EdaSource } from "@/lib/api";
 import { getLatestDatasetId } from "@/lib/recentAnalyses";
 import type { EdaReportResponse } from "@/types/eda";
 
@@ -30,22 +30,18 @@ function DashboardWorkspace() {
   const searchParams = useSearchParams();
   const queryDatasetId = searchParams.get("datasetId");
   const queryVersionRaw = searchParams.get("version");
-  const initialVersion =
-    queryVersionRaw !== null && !Number.isNaN(Number(queryVersionRaw))
+  // Like Insights, the dashboard shows the cleaned file unless a stored version is asked for.
+  const source: EdaSource =
+    queryVersionRaw !== null && queryVersionRaw !== "" && !Number.isNaN(Number(queryVersionRaw))
       ? Number(queryVersionRaw)
-      : null;
+      : "cleaned";
 
   const [apiHealth, setApiHealth] = useState<ApiHealthState>("checking");
   const [maxUploadMb, setMaxUploadMb] = useState<number>(10);
   const [resolvedDatasetId, setResolvedDatasetId] = useState<string | null>(null);
-  const [selectedVersion, setSelectedVersion] = useState<number | null>(initialVersion);
   const [edaReport, setEdaReport] = useState<EdaReportResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  useEffect(() => {
-    setSelectedVersion(initialVersion);
-  }, [initialVersion, queryDatasetId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -70,7 +66,7 @@ function DashboardWorkspace() {
 
     setIsLoading(true);
     setErrorMessage(null);
-    fetchDatasetEda(targetId, selectedVersion, controller.signal)
+    fetchDatasetEda(targetId, source, controller.signal)
       .then((report) => {
         setEdaReport(report);
         setApiHealth("online");
@@ -80,7 +76,7 @@ function DashboardWorkspace() {
         setErrorMessage(
           error instanceof ApiError
             ? error.message
-            : "Could not load visual dashboard from the backend."
+            : "We couldn't load the dashboard. Please try again."
         );
       })
       .finally(() => {
@@ -88,9 +84,16 @@ function DashboardWorkspace() {
       });
 
     return () => controller.abort();
-  }, [queryDatasetId, selectedVersion]);
+  }, [queryDatasetId, source]);
 
   const filenameParts = edaReport ? splitFilename(edaReport.overview.filename) : null;
+  const sourceTag = !edaReport
+    ? ""
+    : edaReport.overview.is_cleaned_file
+      ? "Cleaned file"
+      : edaReport.overview.version === 0
+        ? "Original upload"
+        : "Custom cleaned file";
 
   return (
     <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
@@ -124,43 +127,31 @@ function DashboardWorkspace() {
               tabIndex={-1}
               className="mt-2 text-3xl font-semibold tracking-tight text-[#1d1d1f] sm:text-4xl"
             >
-              Visual Dashboard
+              Dashboard
             </h1>
+            <p className="mt-1 text-sm text-[#6e6e73]">
+              Your main numbers and comparisons on one page.
+            </p>
           </div>
 
           {edaReport && filenameParts && (
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="flex items-center gap-2.5 rounded-2xl border border-black/8 bg-white px-4 py-2 shadow-2xs">
-                <FileSpreadsheet className="size-4 text-[#0071e3]" aria-hidden="true" />
-                <span className="filename max-w-xs text-sm font-medium text-[#1d1d1f]">
-                  <span>{filenameParts.stem}</span>
-                  {filenameParts.ext}
-                </span>
-                <span className="flex items-center gap-1 rounded-full bg-[#f0f7ff] px-2.5 py-0.5 text-xs font-medium text-[#0071e3]">
-                  {edaReport.overview.version_label}
-                  <span className="text-[10px] font-normal text-[#6e6e73]">
-                    · v{edaReport.overview.version}
-                  </span>
-                </span>
-              </div>
-
-              <Link
-                href={`/eda?datasetId=${encodeURIComponent(edaReport.overview.dataset_id)}&version=${edaReport.overview.version}`}
-                className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-4 py-2 text-xs font-medium text-[#1d1d1f] transition hover:bg-[#f5f5f7]"
-              >
-                <Compass className="size-3.5" aria-hidden="true" />
-                <span>Full Statistical Report</span>
-              </Link>
+            <div className="flex items-center gap-2.5 rounded-2xl border border-black/8 bg-white px-4 py-2 shadow-2xs">
+              <FileSpreadsheet className="size-4 text-[#0071e3]" aria-hidden="true" />
+              <span className="filename max-w-xs text-sm font-medium text-[#1d1d1f]">
+                <span>{filenameParts.stem}</span>
+                {filenameParts.ext}
+              </span>
+              <span className="rounded-full bg-[#f0f7ff] px-2.5 py-0.5 text-xs font-medium text-[#0071e3]">
+                {sourceTag}
+              </span>
             </div>
           )}
         </div>
 
         {isLoading && (
           <div className="mt-8 rounded-3xl border border-black/8 bg-white p-8 text-center shadow-[var(--shadow-card)]">
-            <progress aria-label="Building Visual Dashboard" className="loading-spinner mx-auto" />
-            <p className="mt-4 text-sm font-medium text-[#1d1d1f]">
-              Building your charts and key insights...
-            </p>
+            <progress aria-label="Building your dashboard" className="loading-spinner mx-auto" />
+            <p className="mt-4 text-sm font-medium text-[#1d1d1f]">Building your dashboard…</p>
           </div>
         )}
 
@@ -171,7 +162,7 @@ function DashboardWorkspace() {
           >
             <AlertCircle className="mt-0.5 size-4 shrink-0 text-rose-600" aria-hidden="true" />
             <div className="min-w-0 flex-1">
-              <p className="font-medium">Dashboard error</p>
+              <p className="font-medium">Something went wrong</p>
               <p className="mt-0.5 text-rose-800">{errorMessage}</p>
             </div>
             <button
@@ -186,10 +177,9 @@ function DashboardWorkspace() {
 
         {!isLoading && !edaReport && (
           <section className="mt-8 rounded-3xl border border-black/8 bg-white p-8 text-center shadow-[var(--shadow-card)]">
-            <h2 className="text-lg font-semibold text-[#1d1d1f]">No active dataset loaded</h2>
+            <h2 className="text-lg font-semibold text-[#1d1d1f]">No file open yet</h2>
             <p className="mx-auto mt-2 max-w-md text-sm text-[#6e6e73]">
-              Upload a CSV or table-based PDF first to view its full visual dashboard and key
-              insights.
+              Upload a spreadsheet first, then come back here to see its dashboard.
             </p>
             <Link
               href="/"
@@ -202,11 +192,7 @@ function DashboardWorkspace() {
 
         {!isLoading && edaReport && (
           <div className="mt-8">
-            <VisualDashboardView
-              report={edaReport}
-              selectedVersion={selectedVersion ?? edaReport.overview.version}
-              onVersionChange={(ver) => setSelectedVersion(ver)}
-            />
+            <VisualDashboardView report={edaReport} source={source} />
           </div>
         )}
       </main>
@@ -219,7 +205,7 @@ export default function DashboardPage() {
     <Suspense
       fallback={
         <div className="min-h-dvh bg-[var(--bg-canvas)] p-10 text-center text-sm text-[#6e6e73]">
-          Loading Visual Dashboard...
+          Loading your dashboard…
         </div>
       }
     >

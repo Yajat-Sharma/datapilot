@@ -18,11 +18,11 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "DataPilot — Clean up a messy spreadsheet. No prompts needed.",
   description:
-    "Drop a CSV, Excel workbook or PDF, or paste a Google Sheets link. DataPilot finds the problems, previews every fix with undo, and works the same way every time. Your file never goes to an AI.",
+    "Drop a CSV, Excel workbook or PDF, or paste a Google Sheets link. DataPilot finds the problems, previews every fix with undo, and works the same way every time. Your rows are never sent to an AI.",
   openGraph: {
     title: "DataPilot — clean up a messy spreadsheet, no prompts needed",
     description:
-      "Drop a spreadsheet, see every problem, preview each fix with undo. Same steps every time, and your file never goes to an AI.",
+      "Drop a spreadsheet, see every problem, preview each fix with undo. Same steps every time, and your rows are never sent to an AI.",
     type: "website",
   },
 };

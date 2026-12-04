@@ -228,7 +228,7 @@ export function FileIntakeStage({
         <p className="mt-4 max-w-lg text-base leading-relaxed text-pretty text-[var(--ink-secondary)] sm:text-lg">
           Drop a CSV, Excel workbook or PDF, or paste a Google Sheets link. DataPilot finds the
           problems, shows every fix before it’s applied and works the same way every time. Your
-          file never goes to an AI.
+          rows are never sent to an AI.
         </p>
       </div>
 

@@ -4,7 +4,7 @@
 
 **Clean up a messy spreadsheet. No prompts needed.**
 
-Drop a CSV, an Excel workbook or a PDF with tables, or paste a Google Sheets link. DataPilot finds the problems, lets you fix them with a preview and an undo button, works the same way every time, and shows you what the numbers say. Your file never goes to an AI.
+Drop a CSV, an Excel workbook or a PDF with tables, or paste a Google Sheets link. DataPilot finds the problems, lets you fix them with a preview and an undo button, works the same way every time, and shows you what the numbers say. Your rows are never sent to an AI: the optional final check on the Dashboard shares only computed totals and averages, and only when you click it.
 
 [**Try it live →**](https://datapilot-huog.vercel.app/)
 

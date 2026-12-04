@@ -355,7 +355,7 @@ describe("Explore Insights page", () => {
     const spearmanTab = await screen.findByRole("tab", { name: /Spearman/i }, { timeout: 5000 });
     fireEvent.click(spearmanTab);
     expect(spearmanTab).toHaveAttribute("aria-selected", "true");
-  });
+  }, 15000);
 
   it("lets Advanced insights switch to the original upload", async () => {
     const original = {

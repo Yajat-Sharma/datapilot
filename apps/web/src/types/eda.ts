@@ -205,3 +205,29 @@ export interface EdaReportResponse {
   correlations: CorrelationAnalysis;
   relationships: RelationshipAnalysis;
 }
+
+/** One automatic check DataPilot runs on its own numbers (no AI involved). */
+export interface ReviewCheck {
+  id: string;
+  label: string;
+  passed: boolean;
+  detail: string | null;
+}
+
+export interface ReviewPoint {
+  kind: "ok" | "check";
+  text: string;
+}
+
+/** End-of-dashboard review: automatic checks, plus an AI read of the summaries when set up. */
+export interface DashboardReviewResponse {
+  ai_status: "done" | "not_configured" | "failed";
+  verdict: "looks_right" | "worth_checking";
+  summary: string;
+  points: ReviewPoint[];
+  checks: ReviewCheck[];
+  model: string | null;
+  note: string | null;
+  /** Exactly what was (or would be) sent to the AI: computed summaries, never rows. */
+  shared_summary: Record<string, unknown>;
+}

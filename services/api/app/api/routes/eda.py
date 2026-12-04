@@ -9,8 +9,10 @@ from fastapi import APIRouter, Depends, Query, Response
 from fastapi.concurrency import run_in_threadpool
 
 from app.core.config import Settings, get_settings
+from app.schemas.ai_review import AiReviewRequest, AiReviewResponse
 from app.schemas.eda import EdaReportResponse, GroupByResult
 from app.services.ai_narrator import maybe_polish_summary_with_ai
+from app.services.ai_review import review_report
 from app.services.auto_clean import build_auto_clean
 from app.services.dataset_store import DatasetSession, DatasetSnapshot, DatasetStore, get_dataset_store
 from app.services.eda import analyze_dataset_eda, compute_groupby_aggregation
@@ -174,3 +176,37 @@ def get_dataset_groupby(
         group_column=group_by,
         metric_column=metric,
     )
+
+
+@router.post("/{dataset_id}/eda/review", response_model=AiReviewResponse)
+async def review_dataset_dashboard(
+    dataset_id: str,
+    response: Response,
+    body: AiReviewRequest | None = None,
+    version: int | None = Query(default=None, ge=0, description="Stored version to review."),
+    cleaned: bool = Query(default=False, description="Review the one-click cleaned file."),
+    settings: Settings = Depends(get_settings),
+    store: DatasetStore = Depends(get_dataset_store),
+) -> AiReviewResponse:
+    """Double-check the dashboard: automatic checks, plus an AI read of the summaries (never rows)."""
+    if cleaned:
+        session = store.get_session(dataset_id)
+        report = await run_in_threadpool(_get_or_compute_cleaned_eda, session)
+        df = None
+    else:
+        session, snapshot = store.get_snapshot(dataset_id, version=version)
+        report = await run_in_threadpool(_get_or_compute_eda, session, snapshot)
+        df = snapshot.df
+
+    focus = None
+    if body and body.metric and body.group_by:
+        try:
+            frame = df if df is not None else build_auto_clean(session).df
+            focus = await run_in_threadpool(
+                compute_groupby_aggregation, frame, body.group_by, body.metric
+            )
+        except Exception:
+            focus = None  # An unknown or non-numeric column just means no extra comparison.
+
+    response.headers["Cache-Control"] = "private, no-store"
+    return await review_report(report, settings, focus)

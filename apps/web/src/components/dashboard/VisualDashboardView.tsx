@@ -1,24 +1,13 @@
 "use client";
 
-import { useState } from "react";
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { BarChart3, Lightbulb, PieChart as PieChartIcon, Sparkles, TrendingUp } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { ArrowRight, Link2, Table2 } from "lucide-react";
+import { fetchDatasetGroupBy, type EdaSource } from "@/lib/api";
+import { DashboardReview } from "@/components/dashboard/DashboardReview";
 import type {
   CategoricalEdaSummary,
-  CorrelationPair,
   EdaReportResponse,
   GroupByResult,
   NumericEdaSummary,
@@ -26,535 +15,539 @@ import type {
 
 interface VisualDashboardViewProps {
   report: EdaReportResponse;
-  selectedVersion: number;
-  onVersionChange: (version: number) => void;
+  source: EdaSource;
 }
 
-const CHART_PALETTE = [
-  "#0071e3",
-  "#34c759",
-  "#ff9f0a",
-  "#5e5ce6",
-  "#ff375f",
-  "#30b0c7",
-  "#af52de",
-  "#8e8e93",
-];
+type Measure = "total" | "average" | "count";
 
-function isLikelyIdentifierNumeric(col: NumericEdaSummary): boolean {
-  const lower = col.column.toLowerCase();
-  const matchesIdName = /(^id$|_id$|^code$|_code$|^index$)/.test(lower);
-  return matchesIdName && col.count > 10 && col.unique_count === col.count;
+const ACCENT = "#0071e3";
+const ACCENT_SOFT = "rgba(0, 113, 227, 0.32)";
+
+const MEASURE_LABEL: Record<Measure, string> = {
+  total: "Total",
+  average: "Average",
+  count: "Rows",
+};
+
+function formatNumber(value: number | null | undefined): string {
+  if (value === null || value === undefined || Number.isNaN(value)) return "—";
+  const abs = Math.abs(value);
+  if (abs >= 1_000_000) {
+    return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(value);
+  }
+  return new Intl.NumberFormat("en-US", { maximumFractionDigits: abs < 10 ? 2 : abs < 1000 ? 1 : 0 }).format(value);
 }
 
-function formatCompact(value: number | null): string {
-  if (value === null || Number.isNaN(value)) return "—";
-  return new Intl.NumberFormat("en-US", {
-    maximumFractionDigits: Math.abs(value) < 10 ? 2 : 1,
-  }).format(value);
+/** Short axis labels: 7,200 → "7.2K", 1,380,000 → "1.4M". */
+function formatAxis(value: number): string {
+  return Math.abs(value) >= 10_000
+    ? new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(value)
+    : formatNumber(value);
 }
 
-function describeRelationshipPlain(pair: CorrelationPair): string {
-  const dir =
-    pair.direction === "positive"
-      ? "move up together"
-      : pair.direction === "negative"
-        ? "move in opposite directions"
-        : "show no clear link";
-  return `${pair.strength.charAt(0).toUpperCase() + pair.strength.slice(1)} link — they tend to ${dir}`;
+function isChartableNumber(col: NumericEdaSummary): boolean {
+  return (
+    !col.is_identifier &&
+    !col.is_constant &&
+    col.count > 0 &&
+    col.distribution.shape !== "constant" &&
+    col.distribution.shape !== "insufficient_data" &&
+    col.distribution.bins.length > 0
+  );
 }
 
-export function VisualDashboardView({
-  report,
-  selectedVersion,
-  onVersionChange,
-}: VisualDashboardViewProps) {
+function isGroupable(col: CategoricalEdaSummary): boolean {
+  return (
+    !["identifier_like", "constant", "empty"].includes(col.cardinality_level) &&
+    col.frequencies.length >= 2 &&
+    col.unique_count <= 50
+  );
+}
+
+interface RankedRow {
+  label: string;
+  value: number;
+  detail: string;
+}
+
+/** Ranked horizontal bars: one colour, the leader in full strength, values at the bar ends. */
+function RankedBars({ rows, valueLabel, caption }: { rows: RankedRow[]; valueLabel: string; caption: string }) {
+  const [active, setActive] = useState<number | null>(null);
+  const max = Math.max(...rows.map((r) => Math.abs(r.value)), 0) || 1;
+  const shown = active === null ? null : rows[active];
+
+  return (
+    <div>
+      <ol className="space-y-1" aria-label={caption}>
+        {rows.map((row, idx) => (
+          <li key={row.label}>
+            <button
+              type="button"
+              onMouseEnter={() => setActive(idx)}
+              onMouseLeave={() => setActive(null)}
+              onFocus={() => setActive(idx)}
+              onBlur={() => setActive(null)}
+              aria-label={`${row.label}: ${formatNumber(row.value)} ${valueLabel}. ${row.detail}`}
+              className="grid w-full grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)_4.5rem] items-center gap-3 rounded-lg px-1.5 py-1.5 text-left transition hover:bg-[#f5f5f7] sm:grid-cols-[minmax(0,9rem)_minmax(0,1fr)_5rem]"
+            >
+              <span className={`truncate text-sm ${idx === 0 ? "font-semibold text-[#1d1d1f]" : "text-[#424245]"}`}>
+                {row.label}
+              </span>
+              <span className="relative h-3 rounded-r bg-transparent">
+                <span
+                  className="absolute inset-y-0 left-0 rounded-r-[4px] transition-[width] duration-500"
+                  style={{
+                    width: `${Math.max((Math.abs(row.value) / max) * 100, 1.5)}%`,
+                    background: idx === 0 ? ACCENT : ACCENT_SOFT,
+                  }}
+                />
+              </span>
+              <span className="text-right text-sm tabular-nums text-[#1d1d1f]">{formatNumber(row.value)}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-2 min-h-5 px-1.5 text-xs text-[#6e6e73]" aria-live="polite">
+        {shown ? `${shown.label}: ${shown.detail}` : "Point at a bar for more detail."}
+      </p>
+    </div>
+  );
+}
+
+function Card({
+  title,
+  subtitle,
+  action,
+  className = "",
+  children,
+  labelId,
+}: {
+  title: string;
+  subtitle?: string;
+  action?: React.ReactNode;
+  className?: string;
+  children: React.ReactNode;
+  labelId: string;
+}) {
+  return (
+    <section
+      aria-labelledby={labelId}
+      className={`rounded-3xl border border-black/8 bg-white p-5 shadow-[var(--shadow-card)] sm:p-6 ${className}`}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 id={labelId} className="text-base font-semibold tracking-tight text-[#1d1d1f]">
+            {title}
+          </h2>
+          {subtitle && <p className="mt-0.5 text-xs text-[#6e6e73]">{subtitle}</p>}
+        </div>
+        {action}
+      </div>
+      <div className="mt-4">{children}</div>
+    </section>
+  );
+}
+
+function Select({
+  id,
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  options: string[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <label htmlFor={id} className="text-[11px] font-medium text-[#6e6e73]">
+        {label}
+      </label>
+      <select
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-9 min-w-[10rem] rounded-xl border border-black/10 bg-white px-3 text-sm font-medium text-[#1d1d1f] shadow-2xs"
+      >
+        {options.map((opt) => (
+          <option key={opt} value={opt}>
+            {opt}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+export function VisualDashboardView({ report, source }: VisualDashboardViewProps) {
   const { overview, executive_summary: exec, numeric_analysis, categorical_analysis, relationships, correlations } =
     report;
 
-  const plottableNumerics = numeric_analysis.filter(
-    (col) =>
-      col.distribution.shape !== "constant" &&
-      col.distribution.shape !== "insufficient_data" &&
-      col.distribution.bins.length > 0 &&
-      !isLikelyIdentifierNumeric(col)
+  const numbers = useMemo(() => numeric_analysis.filter(isChartableNumber), [numeric_analysis]);
+  const groups = useMemo(() => categorical_analysis.filter(isGroupable), [categorical_analysis]);
+
+  // Start on the column the headline numbers are about, and the first comparison we already have.
+  const defaultNumber =
+    exec.headline_metrics.map((m) => m.source_column).find((c) => c && numbers.some((n) => n.column === c)) ??
+    relationships.groupby_summaries[0]?.metric_column ??
+    numbers[0]?.column ??
+    "";
+  const defaultGroup =
+    relationships.groupby_summaries.find((g) => g.metric_column === defaultNumber)?.group_column ??
+    relationships.groupby_summaries[0]?.group_column ??
+    groups[0]?.column ??
+    "";
+
+  const [numberCol, setNumberCol] = useState(defaultNumber);
+  const [groupCol, setGroupCol] = useState(defaultGroup);
+  const [measure, setMeasure] = useState<Measure>("total");
+  const [showTable, setShowTable] = useState(false);
+  const [fetched, setFetched] = useState<Record<string, GroupByResult>>({});
+  const [loadingKey, setLoadingKey] = useState<string | null>(null);
+  const [comparisonError, setComparisonError] = useState<string | null>(null);
+
+  const comparisonKey = `${groupCol}::${numberCol}`;
+  const comparison =
+    relationships.groupby_summaries.find((g) => g.group_column === groupCol && g.metric_column === numberCol) ??
+    fetched[comparisonKey] ??
+    null;
+
+  useEffect(() => {
+    if (!groupCol || !numberCol || comparison) return;
+    const controller = new AbortController();
+    setLoadingKey(comparisonKey);
+    setComparisonError(null);
+    fetchDatasetGroupBy(overview.dataset_id, groupCol, numberCol, source, controller.signal)
+      .then((result) => setFetched((prev) => ({ ...prev, [comparisonKey]: result })))
+      .catch((error) => {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        setComparisonError("We couldn't build this comparison. Try another pair of columns.");
+      })
+      .finally(() => setLoadingKey((key) => (key === comparisonKey ? null : key)));
+    return () => controller.abort();
+  }, [comparison, comparisonKey, groupCol, numberCol, overview.dataset_id, source]);
+
+  const selectedNumber = numbers.find((n) => n.column === numberCol) ?? null;
+  const spreadBins = useMemo(
+    () =>
+      (selectedNumber?.distribution.bins ?? []).map((bin) => ({
+        ...bin,
+        label: `${formatAxis(bin.lower)}–${formatAxis(bin.upper)}`,
+      })),
+    [selectedNumber]
   );
+  const selectedGroup = groups.find((g) => g.column === groupCol) ?? null;
 
-  const plottableCategories = categorical_analysis.filter(
-    (col) =>
-      col.cardinality_level !== "identifier_like" &&
-      col.cardinality_level !== "constant" &&
-      col.cardinality_level !== "empty" &&
-      col.frequencies.length >= 2
-  );
+  const rankedRows: RankedRow[] = useMemo(() => {
+    if (!comparison) return [];
+    return comparison.groups
+      .map((g) => {
+        const total = (g.mean ?? 0) * g.count;
+        const value = measure === "total" ? total : measure === "average" ? (g.mean ?? 0) : g.count;
+        return {
+          label: g.group_value,
+          value,
+          detail: `${g.count.toLocaleString()} rows · average ${formatNumber(g.mean)} · total ${formatNumber(total)}`,
+        };
+      })
+      .sort((a, b) => b.value - a.value);
+  }, [comparison, measure]);
 
-  const [showAllNumericCharts, setShowAllNumericCharts] = useState(false);
-  const [showAllCategoryCharts, setShowAllCategoryCharts] = useState(false);
-
-  const visibleNumerics = showAllNumericCharts ? plottableNumerics : plottableNumerics.slice(0, 4);
-  const visibleCategories = showAllCategoryCharts
-    ? plottableCategories
-    : plottableCategories.slice(0, 4);
-  const visibleGroupBys: GroupByResult[] = relationships.groupby_summaries.slice(0, 4);
+  const grandTotal = rankedRows.reduce((sum, r) => sum + r.value, 0);
+  const leader = rankedRows[0];
+  const leaderShare = leader && grandTotal > 0 && measure !== "average" ? (leader.value / grandTotal) * 100 : null;
   const strongLinks = correlations.top_relationships
-    .filter((p) => p.pearson_r !== null && p.strength !== "negligible" && p.strength !== "insufficient")
-    .slice(0, 6);
+    .filter((p) => p.pearson_r !== null && (p.strength === "strong" || p.strength === "moderate"))
+    .slice(0, 3);
 
-  const completenessPct = Math.max(0, Math.round((100 - overview.missing_percentage) * 10) / 10);
+  const kpis =
+    exec.headline_metrics.length > 0
+      ? exec.headline_metrics.slice(0, 4).map((m) => ({ id: m.id, label: m.label, value: m.value_formatted, context: m.context }))
+      : [
+          { id: "rows", label: "Rows", value: overview.row_count.toLocaleString(), context: "In this file" },
+          { id: "cols", label: "Columns", value: String(overview.column_count), context: "In this file" },
+        ];
+
+  const insightsHref = `/eda?datasetId=${encodeURIComponent(overview.dataset_id)}${
+    typeof source === "number" ? `&version=${source}` : ""
+  }`;
+  const canCompare = numbers.length > 0 && groups.length > 0;
+  const isLoadingComparison = loadingKey === comparisonKey && !comparison;
+  const heroTitle =
+    measure === "count" ? `Rows by ${groupCol}` : `${MEASURE_LABEL[measure]} ${numberCol} by ${groupCol}`;
 
   return (
-    <div className="space-y-6">
-      {/* Top KPI & Overview Strip */}
-      <section
-        aria-labelledby="dashboard-overview-heading"
-        className="rounded-3xl border border-black/8 bg-white p-6 shadow-[var(--shadow-card)] sm:p-7"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0071e3]/10 px-3 py-1 text-xs font-semibold text-[#0071e3]">
-              <Sparkles className="size-3.5" aria-hidden="true" />
-              <span>{exec.domain_context.domain_label}</span>
-            </span>
-            <span className="rounded-full bg-[#f5f5f7] px-2.5 py-1 text-[11px] font-medium text-[#6e6e73]">
-              Visual Dashboard
-            </span>
-          </div>
-
-          {overview.available_versions.length > 1 && (
-            <div className="flex items-center gap-2">
-              <label htmlFor="dash-version-select" className="text-xs font-medium text-[#6e6e73]">
-                Version
-              </label>
-              <select
-                id="dash-version-select"
-                value={selectedVersion}
-                onChange={(e) => onVersionChange(Number(e.target.value))}
-                className="rounded-xl border border-black/10 bg-[#fbfbfd] px-3 py-1.5 text-xs font-medium text-[#1d1d1f]"
-              >
-                {overview.available_versions.map((snap) => (
-                  <option key={snap.version} value={snap.version}>
-                    {snap.label} · v{snap.version} ({snap.row_count} rows)
-                  </option>
-                ))}
-              </select>
+    <div className="space-y-5">
+      {/* Headline numbers */}
+      <section aria-label="Key numbers">
+        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {kpis.map((kpi) => (
+            <div key={kpi.id} className="rounded-3xl border border-black/8 bg-white p-5 shadow-[var(--shadow-card)]">
+              <dt className="text-xs font-medium text-[#6e6e73]">{kpi.label}</dt>
+              <dd className="mt-2 text-3xl font-semibold tracking-tight text-[#1d1d1f]">{kpi.value}</dd>
+              <p className="mt-1 text-xs text-[#6e6e73]">{kpi.context}</p>
             </div>
-          )}
-        </div>
-
-        <h2
-          id="dashboard-overview-heading"
-          className="mt-4 text-xl font-semibold tracking-tight text-[#1d1d1f] sm:text-2xl"
-        >
-          At a Glance
-        </h2>
-        <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-[#424245]">
-          {exec.dataset_overview}
-        </p>
-
-        <dl className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-2xl bg-[#f5f5f7] p-4">
-            <dt className="text-xs font-medium text-[#6e6e73]">Total Rows</dt>
-            <dd className="mt-1 text-2xl font-semibold tabular-nums text-[#1d1d1f]">
-              {overview.row_count.toLocaleString()}
-            </dd>
-          </div>
-          <div className="rounded-2xl bg-[#f5f5f7] p-4">
-            <dt className="text-xs font-medium text-[#6e6e73]">Columns</dt>
-            <dd className="mt-1 text-2xl font-semibold tabular-nums text-[#1d1d1f]">
-              {overview.column_count}
-            </dd>
-            <p className="mt-0.5 text-[11px] text-[#6e6e73]">
-              {overview.numeric_column_count} numeric · {overview.categorical_column_count} category
-            </p>
-          </div>
-          <div className="rounded-2xl bg-[#f5f5f7] p-4">
-            <dt className="text-xs font-medium text-[#6e6e73]">Completeness</dt>
-            <dd className="mt-1 text-2xl font-semibold tabular-nums text-[#1d1d1f]">
-              {completenessPct}%
-            </dd>
-            <p className="mt-0.5 text-[11px] text-[#6e6e73]">
-              {overview.missing_cell_count.toLocaleString()} empty cells
-            </p>
-          </div>
-          {exec.headline_metrics[0] ? (
-            <div className="rounded-2xl bg-[#f0f7ff] p-4">
-              <dt className="text-xs font-medium text-[#0071e3]">{exec.headline_metrics[0].label}</dt>
-              <dd className="mt-1 text-2xl font-semibold tabular-nums text-[#1d1d1f]">
-                {exec.headline_metrics[0].value_formatted}
-              </dd>
-              <p className="mt-0.5 truncate text-[11px] text-[#6e6e73]">
-                {exec.headline_metrics[0].context}
-              </p>
-            </div>
-          ) : (
-            <div className="rounded-2xl bg-[#f5f5f7] p-4">
-              <dt className="text-xs font-medium text-[#6e6e73]">Duplicate Rows</dt>
-              <dd className="mt-1 text-2xl font-semibold tabular-nums text-[#1d1d1f]">
-                {overview.duplicate_row_count.toLocaleString()}
-              </dd>
-            </div>
-          )}
+          ))}
         </dl>
       </section>
 
-      {/* Key Insights */}
-      {exec.key_findings.length > 0 && (
-        <section
-          aria-labelledby="dashboard-insights-heading"
-          className="rounded-3xl border border-black/8 bg-white p-6 shadow-[var(--shadow-card)] sm:p-7"
-        >
-          <div className="flex items-center gap-2.5">
-            <span
-              aria-hidden="true"
-              className="inline-flex size-8 items-center justify-center rounded-xl bg-amber-50 text-amber-600"
-            >
-              <Lightbulb className="size-4" />
-            </span>
-            <div>
-              <h2 id="dashboard-insights-heading" className="text-lg font-semibold text-[#1d1d1f]">
-                Key Insights
-              </h2>
-              <p className="text-xs text-[#6e6e73]">
-                The most important patterns spotted in your spreadsheet.
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
-            {exec.key_findings.slice(0, 6).map((finding) => (
+      {canCompare && (
+        <>
+          {/* One control row for the charts below it. */}
+          <div
+            role="group"
+            aria-label="Chart settings"
+            className="flex flex-wrap items-end gap-x-5 gap-y-3 rounded-3xl border border-black/8 bg-white/70 px-5 py-4 shadow-2xs"
+          >
+            <Select id="dash-number" label="Number to look at" value={numberCol} options={numbers.map((n) => n.column)} onChange={setNumberCol} />
+            <Select id="dash-group" label="Split by" value={groupCol} options={groups.map((g) => g.column)} onChange={setGroupCol} />
+            <div className="flex flex-col gap-1">
+              <span id="dash-measure-label" className="text-[11px] font-medium text-[#6e6e73]">
+                Show
+              </span>
               <div
-                key={finding.id}
-                className="rounded-2xl border border-black/6 bg-[#fbfbfd] p-4"
+                role="radiogroup"
+                aria-labelledby="dash-measure-label"
+                className="inline-flex h-9 items-center rounded-xl bg-[#f5f5f7] p-1"
               >
-                <p className="text-sm font-semibold text-[#1d1d1f]">{finding.headline}</p>
-                <p className="mt-1 text-xs leading-relaxed text-[#424245]">
-                  {finding.plain_explanation}
-                </p>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Numeric Distributions Dashboard Grid */}
-      {visibleNumerics.length > 0 && (
-        <section
-          aria-labelledby="dashboard-numeric-heading"
-          className="rounded-3xl border border-black/8 bg-white p-6 shadow-[var(--shadow-card)] sm:p-7"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <span
-                aria-hidden="true"
-                className="inline-flex size-8 items-center justify-center rounded-xl bg-[#f0f7ff] text-[#0071e3]"
-              >
-                <BarChart3 className="size-4" />
-              </span>
-              <div>
-                <h2 id="dashboard-numeric-heading" className="text-lg font-semibold text-[#1d1d1f]">
-                  Number Spreads ({plottableNumerics.length})
-                </h2>
-                <p className="text-xs text-[#6e6e73]">
-                  How values are distributed across your main numeric columns.
-                </p>
+                {(Object.keys(MEASURE_LABEL) as Measure[]).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    role="radio"
+                    aria-checked={measure === m}
+                    onClick={() => setMeasure(m)}
+                    className={`h-7 rounded-lg px-3 text-xs font-medium transition ${
+                      measure === m ? "bg-white text-[#1d1d1f] shadow-2xs" : "text-[#6e6e73] hover:text-[#1d1d1f]"
+                    }`}
+                  >
+                    {MEASURE_LABEL[m]}
+                  </button>
+                ))}
               </div>
             </div>
-
-            {plottableNumerics.length > 4 && (
-              <button
-                type="button"
-                onClick={() => setShowAllNumericCharts((prev) => !prev)}
-                className="rounded-full border border-black/10 bg-[#fbfbfd] px-3.5 py-1.5 text-xs font-medium text-[#1d1d1f] hover:bg-[#f5f5f7]"
-              >
-                {showAllNumericCharts
-                  ? "Show Top 4"
-                  : `Show All ${plottableNumerics.length} Charts`}
-              </button>
-            )}
           </div>
 
-          <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
-            {visibleNumerics.map((col, index) => {
-              const color = CHART_PALETTE[index % CHART_PALETTE.length];
-              return (
-                <div
-                  key={col.column}
-                  className="rounded-2xl border border-black/8 bg-[#fbfbfd] p-4"
-                >
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-[#1d1d1f]">{col.column}</h3>
-                    <span className="text-[11px] tabular-nums text-[#6e6e73]">
-                      Avg {formatCompact(col.mean)} · Mid {formatCompact(col.median)} · Range{" "}
-                      {formatCompact(col.min)}–{formatCompact(col.max)}
-                    </span>
-                  </div>
-
-                  <div className="mt-3 h-52 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <AreaChart
-                        data={col.distribution.bins}
-                        margin={{ top: 8, right: 8, left: -16, bottom: 18 }}
-                      >
-                        <defs>
-                          <linearGradient id={`grad-${index}`} x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor={color} stopOpacity={0.3} />
-                            <stop offset="95%" stopColor={color} stopOpacity={0.02} />
-                          </linearGradient>
-                        </defs>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#e5e5ea" />
-                        <XAxis
-                          dataKey="label"
-                          tick={{ fontSize: 10, fill: "#6e6e73" }}
-                          interval={0}
-                          angle={-15}
-                          textAnchor="end"
-                          height={40}
-                        />
-                        <YAxis tick={{ fontSize: 10, fill: "#6e6e73" }} allowDecimals={false} />
-                        <Tooltip
-                          formatter={(value) => [`${value} rows`, "Count"]}
-                          contentStyle={{ borderRadius: 12, fontSize: 12 }}
-                        />
-                        <Area
-                          type="monotone"
-                          dataKey="count"
-                          stroke={color}
-                          strokeWidth={2}
-                          fill={`url(#grad-${index})`}
-                        />
-                      </AreaChart>
-                    </ResponsiveContainer>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* Category Breakdown Grid */}
-      {visibleCategories.length > 0 && (
-        <section
-          aria-labelledby="dashboard-categories-heading"
-          className="rounded-3xl border border-black/8 bg-white p-6 shadow-[var(--shadow-card)] sm:p-7"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <span
-                aria-hidden="true"
-                className="inline-flex size-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"
-              >
-                <PieChartIcon className="size-4" />
-              </span>
-              <div>
-                <h2 id="dashboard-categories-heading" className="text-lg font-semibold text-[#1d1d1f]">
-                  Category Breakdowns ({plottableCategories.length})
-                </h2>
-                <p className="text-xs text-[#6e6e73]">
-                  Most frequent labels and share across your categorical columns.
-                </p>
-              </div>
-            </div>
-
-            {plottableCategories.length > 4 && (
-              <button
-                type="button"
-                onClick={() => setShowAllCategoryCharts((prev) => !prev)}
-                className="rounded-full border border-black/10 bg-[#fbfbfd] px-3.5 py-1.5 text-xs font-medium text-[#1d1d1f] hover:bg-[#f5f5f7]"
-              >
-                {showAllCategoryCharts
-                  ? "Show Top 4"
-                  : `Show All ${plottableCategories.length} Charts`}
-              </button>
-            )}
-          </div>
-
-          <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
-            {visibleCategories.map((col: CategoricalEdaSummary) => {
-              const topItems = col.frequencies.slice(0, 6);
-              return (
-                <div
-                  key={col.column}
-                  className="rounded-2xl border border-black/8 bg-[#fbfbfd] p-4"
-                >
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-[#1d1d1f]">{col.column}</h3>
-                    <span className="text-[11px] text-[#6e6e73]">
-                      {col.unique_count} unique · Top:{" "}
-                      <strong className="font-medium text-[#1d1d1f]">{col.mode ?? "—"}</strong> (
-                      {col.mode_percentage}%)
-                    </span>
-                  </div>
-
-                  <div className="mt-3 grid grid-cols-1 items-center gap-3 sm:grid-cols-5">
-                    <div className="h-48 sm:col-span-2">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <PieChart>
-                          <Pie
-                            data={topItems}
-                            dataKey="count"
-                            nameKey="value"
-                            innerRadius={36}
-                            outerRadius={66}
-                            paddingAngle={2}
-                          >
-                            {topItems.map((entry, idx) => (
-                              <Cell
-                                key={`${entry.value}-${idx}`}
-                                fill={CHART_PALETTE[idx % CHART_PALETTE.length]}
-                              />
-                            ))}
-                          </Pie>
-                          <Tooltip
-                            formatter={(val, _name, props) => [
-                              `${val} rows (${props?.payload?.percentage ?? 0}%)`,
-                              String(props?.payload?.value ?? ""),
-                            ]}
-                            contentStyle={{ borderRadius: 12, fontSize: 12 }}
-                          />
-                        </PieChart>
-                      </ResponsiveContainer>
-                    </div>
-
-                    <div className="h-48 sm:col-span-3">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart
-                          data={topItems}
-                          layout="vertical"
-                          margin={{ top: 4, right: 12, left: 4, bottom: 4 }}
-                        >
-                          <CartesianGrid strokeDasharray="3 3" stroke="#e5e5ea" />
-                          <XAxis type="number" tick={{ fontSize: 10, fill: "#6e6e73" }} />
-                          <YAxis
-                            type="category"
-                            dataKey="value"
-                            width={84}
-                            tick={{ fontSize: 10, fill: "#1d1d1f" }}
-                          />
-                          <Tooltip
-                            formatter={(val) => [`${val} rows`, "Count"]}
-                            contentStyle={{ borderRadius: 12, fontSize: 12 }}
-                          />
-                          <Bar dataKey="count" radius={[0, 6, 6, 0]}>
-                            {topItems.map((entry, idx) => (
-                              <Cell
-                                key={`${entry.value}-bar-${idx}`}
-                                fill={CHART_PALETTE[idx % CHART_PALETTE.length]}
-                              />
-                            ))}
-                          </Bar>
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* Group Comparisons & Top Links */}
-      {(visibleGroupBys.length > 0 || strongLinks.length > 0) && (
-        <section
-          aria-labelledby="dashboard-comparisons-heading"
-          className="rounded-3xl border border-black/8 bg-white p-6 shadow-[var(--shadow-card)] sm:p-7"
-        >
-          <div className="flex items-center gap-2.5">
-            <span
-              aria-hidden="true"
-              className="inline-flex size-8 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600"
+          <div className="grid gap-5 lg:grid-cols-3">
+            <Card
+              labelId="dash-hero-heading"
+              title={heroTitle}
+              subtitle={
+                comparison
+                  ? `${comparison.groups.length < comparison.total_groups ? `Top ${comparison.groups.length} of ${comparison.total_groups} groups` : `${comparison.total_groups} groups`}, highest first`
+                  : undefined
+              }
+              className="lg:col-span-2"
+              action={
+                rankedRows.length > 0 && (
+                  <button
+                    type="button"
+                    aria-pressed={showTable}
+                    onClick={() => setShowTable((v) => !v)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-black/10 px-3 py-1.5 text-xs font-medium text-[#1d1d1f] transition hover:bg-[#f5f5f7]"
+                  >
+                    <Table2 className="size-3.5" aria-hidden="true" />
+                    {showTable ? "Show chart" : "Show table"}
+                  </button>
+                )
+              }
             >
-              <TrendingUp className="size-4" />
-            </span>
-            <div>
-              <h2 id="dashboard-comparisons-heading" className="text-lg font-semibold text-[#1d1d1f]">
-                Group Comparisons &amp; Connections
-              </h2>
-              <p className="text-xs text-[#6e6e73]">
-                How averages differ by category and which numbers move together.
-              </p>
-            </div>
-          </div>
-
-          {visibleGroupBys.length > 0 && (
-            <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
-              {visibleGroupBys.map((gb) => (
-                <div
-                  key={`${gb.group_column}-${gb.metric_column}`}
-                  className="rounded-2xl border border-black/8 bg-[#fbfbfd] p-4"
-                >
-                  <h3 className="text-sm font-semibold text-[#1d1d1f]">
-                    Average {gb.metric_column} by {gb.group_column}
-                  </h3>
-                  <div className="mt-3 h-52 w-full">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart
-                        data={gb.groups.slice(0, 8)}
-                        margin={{ top: 8, right: 8, left: -12, bottom: 20 }}
-                      >
-                        <CartesianGrid strokeDasharray="3 3" stroke="#e5e5ea" />
-                        <XAxis
-                          dataKey="group_value"
-                          tick={{ fontSize: 10, fill: "#6e6e73" }}
-                          interval={0}
-                          angle={-15}
-                          textAnchor="end"
-                          height={44}
-                        />
-                        <YAxis tick={{ fontSize: 10, fill: "#6e6e73" }} />
-                        <Tooltip
-                          formatter={(val) => [formatCompact(Number(val)), `Avg ${gb.metric_column}`]}
-                          contentStyle={{ borderRadius: 12, fontSize: 12 }}
-                        />
-                        <Bar dataKey="mean" fill="#5e5ce6" radius={[6, 6, 0, 0]} />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {strongLinks.length > 0 && (
-            <div className="mt-5 rounded-2xl border border-black/8 bg-[#fbfbfd] p-4">
-              <h3 className="text-sm font-semibold text-[#1d1d1f]">
-                Strongest Connected Columns
-              </h3>
-              <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {strongLinks.map((pair) => {
-                  const pct = Math.round(Math.abs(pair.pearson_r ?? 0) * 100);
-                  const isPos = pair.direction === "positive";
-                  return (
-                    <div
-                      key={`${pair.column_a}-${pair.column_b}`}
-                      className="rounded-xl border border-black/6 bg-white p-3"
-                    >
-                      <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#1d1d1f]">
-                        <span className="truncate">
-                          {pair.column_a} &amp; {pair.column_b}
-                        </span>
-                        <span
-                          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                            isPos
-                              ? "bg-emerald-50 text-emerald-700"
-                              : "bg-amber-50 text-amber-800"
-                          }`}
-                        >
-                          {pct}% {isPos ? "together" : "opposite"}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-[11px] text-[#6e6e73]">
-                        {describeRelationshipPlain(pair)}
-                      </p>
-                    </div>
-                  );
-                })}
+              <div className={`transition-opacity ${isLoadingComparison ? "opacity-50" : ""}`}>
+                {comparisonError ? (
+                  <p className="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-800">{comparisonError}</p>
+                ) : rankedRows.length === 0 ? (
+                  <p className="text-sm text-[#6e6e73]">{isLoadingComparison ? "Building the comparison…" : "No groups to compare."}</p>
+                ) : showTable ? (
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-black/8 text-left text-xs text-[#6e6e73]">
+                        <th className="py-2 font-medium">{groupCol}</th>
+                        <th className="py-2 text-right font-medium">Rows</th>
+                        <th className="py-2 text-right font-medium">Average</th>
+                        <th className="py-2 text-right font-medium">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {comparison!.groups.map((g) => (
+                        <tr key={g.group_value} className="border-b border-black/5 last:border-0">
+                          <td className="py-2 text-[#1d1d1f]">{g.group_value}</td>
+                          <td className="py-2 text-right tabular-nums">{g.count.toLocaleString()}</td>
+                          <td className="py-2 text-right tabular-nums">{formatNumber(g.mean)}</td>
+                          <td className="py-2 text-right tabular-nums">{formatNumber((g.mean ?? 0) * g.count)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <RankedBars
+                    rows={rankedRows}
+                    valueLabel={measure === "count" ? "rows" : `${MEASURE_LABEL[measure].toLowerCase()} ${numberCol}`}
+                    caption={heroTitle}
+                  />
+                )}
               </div>
-            </div>
-          )}
+            </Card>
+
+            <Card labelId="dash-leader-heading" title={`Top ${groupCol}`} subtitle="Who leads on the chart">
+              {leader ? (
+                <div>
+                  <p className="text-3xl font-semibold tracking-tight text-[#1d1d1f]">{leader.label}</p>
+                  <p className="mt-2 text-sm leading-relaxed text-[#424245]">
+                    {measure === "average"
+                      ? `Highest average ${numberCol}: ${formatNumber(leader.value)}.`
+                      : `${formatNumber(leader.value)} ${measure === "count" ? "rows" : numberCol}${
+                          leaderShare !== null ? `, which is ${leaderShare.toFixed(0)}% of the total` : ""
+                        }.`}
+                  </p>
+                  {leaderShare !== null && (
+                    <div
+                      className="mt-4 h-2.5 overflow-hidden rounded-full bg-[#f5f5f7]"
+                      role="img"
+                      aria-label={`${leader.label} is ${leaderShare.toFixed(0)}% of the total`}
+                    >
+                      <div className="h-full rounded-full" style={{ width: `${leaderShare}%`, background: ACCENT }} />
+                    </div>
+                  )}
+                  {rankedRows.length > 1 && (
+                    <p className="mt-4 border-t border-black/6 pt-3 text-xs text-[#6e6e73]">
+                      Lowest: <span className="font-medium text-[#1d1d1f]">{rankedRows[rankedRows.length - 1].label}</span> (
+                      {formatNumber(rankedRows[rankedRows.length - 1].value)})
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <p className="text-sm text-[#6e6e73]">Pick a column to split by.</p>
+              )}
+            </Card>
+
+            {selectedNumber && (
+              <Card
+                labelId="dash-spread-heading"
+                title={`How ${numberCol} is spread`}
+                subtitle="How many rows fall in each range"
+                className="lg:col-span-2"
+              >
+                <div className="h-60 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={spreadBins} barCategoryGap={2} margin={{ top: 4, right: 4, left: -18, bottom: 0 }}>
+                      <CartesianGrid vertical={false} stroke="rgba(0,0,0,0.06)" />
+                      <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#6e6e73" }} tickLine={false} axisLine={{ stroke: "rgba(0,0,0,0.12)" }} height={36} interval="preserveStartEnd" />
+                      <YAxis tick={{ fontSize: 11, fill: "#6e6e73" }} tickLine={false} axisLine={false} allowDecimals={false} />
+                      <Tooltip
+                        cursor={{ fill: "rgba(0,0,0,0.04)" }}
+                        formatter={(value) => [`${value} rows`, numberCol]}
+                        contentStyle={{ borderRadius: 12, fontSize: 12, border: "1px solid rgba(0,0,0,0.08)" }}
+                      />
+                      <Bar dataKey="count" name="Rows" fill={ACCENT} radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+                <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {[
+                    ["Typical (middle)", selectedNumber.median],
+                    ["Average", selectedNumber.mean],
+                    ["Lowest", selectedNumber.min],
+                    ["Highest", selectedNumber.max],
+                  ].map(([label, value]) => (
+                    <div key={label as string} className="rounded-2xl bg-[#f5f5f7] px-3 py-2">
+                      <dt className="text-[11px] text-[#6e6e73]">{label}</dt>
+                      <dd className="text-sm font-semibold tabular-nums text-[#1d1d1f]">{formatNumber(value as number | null)}</dd>
+                    </div>
+                  ))}
+                </dl>
+                {selectedNumber.outliers.iqr_outlier_count > 0 && (
+                  <p className="mt-3 text-xs text-[#6e6e73]">
+                    {selectedNumber.outliers.iqr_outlier_count} unusually high or low{" "}
+                    {selectedNumber.outliers.iqr_outlier_count === 1 ? "value" : "values"} included.
+                  </p>
+                )}
+              </Card>
+            )}
+
+            {selectedGroup && (
+              <Card labelId="dash-share-heading" title={`Rows by ${groupCol}`} subtitle="Share of all rows">
+                <ul className="space-y-2.5">
+                  {selectedGroup.frequencies.slice(0, 6).map((item, idx) => (
+                    <li key={item.value} className="text-sm">
+                      <div className="flex justify-between gap-3">
+                        <span className={`truncate ${idx === 0 ? "font-semibold text-[#1d1d1f]" : "text-[#424245]"}`}>{item.value}</span>
+                        <span className="tabular-nums text-[#6e6e73]">{item.percentage.toFixed(0)}%</span>
+                      </div>
+                      <div className="mt-1 h-2 rounded-full bg-[#f5f5f7]">
+                        <div
+                          className="h-full rounded-full"
+                          style={{ width: `${Math.max(item.percentage, 2)}%`, background: idx === 0 ? ACCENT : ACCENT_SOFT }}
+                        />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                {selectedGroup.frequencies.length > 6 && (
+                  <p className="mt-3 text-xs text-[#6e6e73]">
+                    +{selectedGroup.frequencies.length - 6} more {selectedGroup.frequencies.length - 6 === 1 ? "value" : "values"}
+                  </p>
+                )}
+              </Card>
+            )}
+          </div>
+        </>
+      )}
+
+      {!canCompare && (
+        <section className="rounded-3xl border border-black/8 bg-white p-6 text-sm text-[#6e6e73] shadow-[var(--shadow-card)]">
+          This file needs at least one number column and one category column (like Region or Product) to build
+          comparison charts.
         </section>
       )}
+
+      <div className="grid gap-5 lg:grid-cols-3">
+        {strongLinks.length > 0 && (
+          <Card labelId="dash-links-heading" title="Numbers that move together" subtitle="When one goes up, does the other?" className="lg:col-span-2">
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {strongLinks.map((pair) => (
+                <li key={`${pair.column_a}-${pair.column_b}`} className="flex items-start gap-3 rounded-2xl bg-[#f5f5f7] p-3">
+                  <Link2 className="mt-0.5 size-4 shrink-0 text-[#0071e3]" aria-hidden="true" />
+                  <div className="min-w-0 text-sm">
+                    <p className="font-medium text-[#1d1d1f]">
+                      {pair.column_a} &amp; {pair.column_b}
+                    </p>
+                    <p className="text-xs text-[#6e6e73]">
+                      {pair.strength === "strong" ? "Strong" : "Moderate"} link,{" "}
+                      {pair.direction === "negative" ? "they move in opposite directions" : "they rise and fall together"}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+
+        <Link
+          href={insightsHref}
+          className={`group flex flex-col justify-between rounded-3xl bg-[#1d1d1f] p-6 text-white shadow-[var(--shadow-card)] transition hover:bg-black ${
+            strongLinks.length > 0 ? "" : "lg:col-span-3"
+          }`}
+        >
+          <div>
+            <p className="text-xs font-medium text-white/60">Want the story behind the charts?</p>
+            <p className="mt-1 text-lg font-semibold">Read what we found</p>
+          </div>
+          <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium">
+            Open Insights
+            <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+          </span>
+        </Link>
+      </div>
+
+      <DashboardReview
+        datasetId={overview.dataset_id}
+        source={source}
+        metric={canCompare ? numberCol : null}
+        groupBy={canCompare ? groupCol : null}
+      />
     </div>
   );
 }
