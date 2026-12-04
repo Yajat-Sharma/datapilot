@@ -22,7 +22,13 @@ function syncMeta(scheme: "light" | "dark" | null) {
   });
 }
 
-export function ThemeToggle({ showLabel = true }: { showLabel?: boolean } = {}) {
+interface ThemeToggleProps {
+  showLabel?: boolean;
+  /** "menu" draws a full-width row for the phone header's ⋯ menu. */
+  variant?: "switch" | "menu";
+}
+
+export function ThemeToggle({ showLabel = true, variant = "switch" }: ThemeToggleProps = {}) {
   useEffect(() => {
     syncMeta(getStoredScheme());
 
@@ -53,6 +59,21 @@ export function ThemeToggle({ showLabel = true }: { showLabel?: boolean } = {}) 
 
     syncMeta(nextStored);
   };
+
+  if (variant === "menu") {
+    return (
+      <button type="button" onClick={handleToggle} className="theme-toggle more-item">
+        <span className="theme-toggle-to-dark items-center gap-2.5">
+          <Moon className="size-4" aria-hidden="true" />
+          Dark theme
+        </span>
+        <span className="theme-toggle-to-light items-center gap-2.5">
+          <Sun className="size-4" aria-hidden="true" />
+          Light theme
+        </span>
+      </button>
+    );
+  }
 
   return (
     <button

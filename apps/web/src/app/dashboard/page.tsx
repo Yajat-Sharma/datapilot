@@ -18,8 +18,8 @@ const VisualDashboardView = dynamic(
   {
     loading: () => (
       <div className="mt-8 space-y-4">
-        <div className="h-44 animate-pulse rounded-3xl bg-white/80" />
-        <div className="h-72 animate-pulse rounded-3xl bg-white/80" />
+        <div className="h-44 animate-pulse rounded-3xl bg-white" />
+        <div className="h-72 animate-pulse rounded-3xl bg-white" />
       </div>
     ),
     ssr: false,

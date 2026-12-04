@@ -300,7 +300,7 @@ export function VisualDashboardView({ report, source }: VisualDashboardViewProps
           <div
             role="group"
             aria-label="Chart settings"
-            className="flex flex-wrap items-end gap-x-5 gap-y-3 rounded-3xl border border-black/8 bg-white/70 px-5 py-4 shadow-2xs"
+            className="flex flex-wrap items-end gap-x-5 gap-y-3 rounded-3xl border border-black/8 bg-white px-5 py-4 shadow-2xs"
           >
             <Select id="dash-number" label="Number to look at" value={numberCol} options={numbers.map((n) => n.column)} onChange={setNumberCol} />
             <Select id="dash-group" label="Split by" value={groupCol} options={groups.map((g) => g.column)} onChange={setGroupCol} />

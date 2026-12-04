@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
   AlertTriangle,
   ArrowDown,
@@ -286,6 +286,9 @@ function FindingVisual({ finding, data }: { finding: PlainFinding; data: Finding
  * "What we found" as a guided walk-through: one finding at a time in a spotlight with a small
  * picture of the data behind it, and a numbered list to jump between findings.
  */
+/** How long someone stays on a swiped-to step before it opens below. */
+const OPEN_AFTER_SWIPE_MS = 2000;
+
 export function FindingsSpotlight({ findings, ...data }: FindingsSpotlightProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [showNumbers, setShowNumbers] = useState(false);
@@ -295,16 +298,86 @@ export function FindingsSpotlight({ findings, ...data }: FindingsSpotlightProps)
   const safeIndex = Math.min(activeIndex, Math.max(total - 1, 0));
   const finding = findings[safeIndex];
 
+  // On phones the steps sit in a sideways strip. When someone swipes it and stays on a step for
+  // a moment, that step opens below, so the strip and the finding never disagree.
+  const stripRef = useRef<HTMLDivElement>(null);
+  const userScrollingRef = useRef(false);
+  const settleTimerRef = useRef<number | undefined>(undefined);
+  const openTimerRef = useRef<number | undefined>(undefined);
+  const activeRef = useRef(safeIndex);
+  const [pendingIndex, setPendingIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    activeRef.current = safeIndex;
+  }, [safeIndex]);
+
+  const cancelPending = useCallback(() => {
+    window.clearTimeout(settleTimerRef.current);
+    window.clearTimeout(openTimerRef.current);
+    setPendingIndex(null);
+  }, []);
+
+  useEffect(() => cancelPending, [cancelPending]);
+
   const goTo = useCallback(
     (index: number, focus = false) => {
       const next = (index + total) % total;
+      cancelPending();
       setActiveIndex(next);
       setShowNumbers(false);
       setSeen((prev) => (prev.has(next) ? prev : new Set(prev).add(next)));
       if (focus) tabRefs.current[next]?.focus();
     },
-    [total]
+    [total, cancelPending]
   );
+
+  /** The step lined up with the strip's left edge (the last one once the strip is scrolled to the end). */
+  const stepAtStripStart = useCallback((): number => {
+    const strip = stripRef.current;
+    if (!strip) return activeRef.current;
+    const maxScroll = strip.scrollWidth - strip.clientWidth;
+    if (strip.scrollLeft >= maxScroll - 4) return total - 1;
+    const start = strip.getBoundingClientRect().left;
+    let best = 0;
+    let bestDistance = Infinity;
+    tabRefs.current.forEach((tab, idx) => {
+      const item = tab?.parentElement;
+      if (!item) return;
+      const distance = Math.abs(item.getBoundingClientRect().left - start);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = idx;
+      }
+    });
+    return best;
+  }, [total]);
+
+  const onStripScroll = () => {
+    if (!userScrollingRef.current) return;
+    cancelPending();
+    settleTimerRef.current = window.setTimeout(() => {
+      userScrollingRef.current = false;
+      const idx = stepAtStripStart();
+      if (idx === activeRef.current) return;
+      setPendingIndex(idx);
+      openTimerRef.current = window.setTimeout(() => goTo(idx), OPEN_AFTER_SWIPE_MS);
+    }, 150);
+  };
+
+  const markUserScroll = () => {
+    userScrollingRef.current = true;
+  };
+
+  // Keep the open step in view on the strip when it changes from Next, Prev or the arrow keys.
+  useEffect(() => {
+    const strip = stripRef.current;
+    const item = tabRefs.current[safeIndex]?.parentElement;
+    if (!strip || !item || strip.scrollWidth <= strip.clientWidth + 1 || typeof strip.scrollTo !== "function") return;
+    const left = item.getBoundingClientRect().left - strip.getBoundingClientRect().left + strip.scrollLeft - 4;
+    if (Math.abs(left - strip.scrollLeft) < 2) return;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    strip.scrollTo({ left: Math.max(0, left), behavior: reduce ? "auto" : "smooth" });
+  }, [safeIndex]);
 
   const onListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "ArrowDown" || event.key === "ArrowRight") {
@@ -359,10 +432,15 @@ export function FindingsSpotlight({ findings, ...data }: FindingsSpotlightProps)
         </div>
 
         <div
+          ref={stripRef}
           role="tablist"
           aria-label="Findings"
           aria-orientation="vertical"
           onKeyDown={onListKeyDown}
+          onScroll={onStripScroll}
+          onTouchStart={markUserScroll}
+          onPointerDown={markUserScroll}
+          onWheel={markUserScroll}
           className="-mx-1 flex snap-x gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] lg:mx-0 lg:block lg:overflow-visible lg:px-0 lg:pb-0 [&::-webkit-scrollbar]:hidden"
         >
           {findings.map((item, idx) => {
@@ -400,6 +478,14 @@ export function FindingsSpotlight({ findings, ...data }: FindingsSpotlightProps)
                 >
                   {selected && (
                     <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1 ${itemLook.bar}`} />
+                  )}
+                  {pendingIndex === idx && (
+                    <span
+                      aria-hidden="true"
+                      data-testid="finding-opening"
+                      className="finding-opening absolute inset-x-0 bottom-0 h-0.5 origin-left bg-[#0071e3]"
+                      style={{ animationDuration: `${OPEN_AFTER_SWIPE_MS}ms` }}
+                    />
                   )}
                   <span
                     className={`relative z-10 inline-flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums transition ${

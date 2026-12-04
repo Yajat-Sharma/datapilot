@@ -4,11 +4,36 @@ import Link from "next/link";
 import { useAccount } from "@/lib/account";
 
 /** Pricing and sign-in links in the header; nothing at all when accounts aren't set up. */
-export function AccountNav() {
+export function AccountNav({ variant = "bar", onNavigate }: { variant?: "bar" | "menu"; onNavigate?: () => void } = {}) {
   const account = useAccount();
   if (account.status === "disabled" || account.status === "loading") return null;
 
   const isPro = account.me?.plan === "pro";
+  if (variant === "menu") {
+    return (
+      <>
+        {!isPro ? (
+          <Link href="/pricing" className="more-item" onClick={onNavigate}>
+            Pricing
+          </Link>
+        ) : null}
+        {account.status === "signed-in" ? (
+          <Link href="/account" className="more-item" onClick={onNavigate}>
+            Account
+            {isPro ? (
+              <span className="rounded-full bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+                PRO
+              </span>
+            ) : null}
+          </Link>
+        ) : (
+          <Link href="/login" className="more-item" onClick={onNavigate}>
+            Sign in
+          </Link>
+        )}
+      </>
+    );
+  }
   return (
     <div className="flex items-center gap-1 sm:gap-2">
       {!isPro ? (

@@ -3,9 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronRight, Layers, Menu, Plus } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronRight, Ellipsis, Layers, Plus } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { AccountNav } from "@/components/account/AccountNav";
+
+/** How close to the bottom of the page (in px) the next-step bar appears. */
+const NEAR_END_PX = 280;
 
 export type ApiHealthState = "checking" | "online" | "offline";
 
@@ -25,8 +28,7 @@ export function Navbar({
   const pathname = usePathname() || "/";
   const headerRef = useRef<HTMLElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<HTMLOListElement>(null);
-  const [isWide, setIsWide] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
 
   const withDataset = (path: string) =>
     activeDatasetId ? `${path}?datasetId=${encodeURIComponent(activeDatasetId)}` : path;
@@ -59,6 +61,37 @@ export function Navbar({
     },
   ];
   const currentStep = steps.findIndex((step) => step.match(pathname));
+  const previous = currentStep > 0 ? steps[currentStep - 1] : null;
+  const next = currentStep >= 0 && currentStep < steps.length - 1 ? steps[currentStep + 1] : null;
+  // The bottom bar only makes sense once there is a file to move through the steps with.
+  const showStepBar = variant !== "minimal" && Boolean(activeDatasetId) && currentStep >= 0;
+  // ...and it only slides in once someone is close to the end of the page (or the page is short).
+  const [nearEnd, setNearEnd] = useState(false);
+
+  useEffect(() => {
+    if (!showStepBar) return;
+    let rafId = 0;
+    const check = () => {
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        const doc = document.documentElement;
+        const remaining = doc.scrollHeight - (window.scrollY + window.innerHeight);
+        setNearEnd(remaining < NEAR_END_PX);
+      });
+    };
+    check();
+    window.addEventListener("scroll", check, { passive: true });
+    window.addEventListener("resize", check);
+    // Pages load their data after the first paint, so watch the page grow too.
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(check) : null;
+    observer?.observe(document.body);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", check);
+      window.removeEventListener("resize", check);
+      observer?.disconnect();
+    };
+  }, [showStepBar, pathname]);
 
   useEffect(() => {
     if (typeof HTMLElement !== "undefined" && !Object.hasOwn(HTMLElement.prototype, "popover")) {
@@ -66,180 +99,193 @@ export function Navbar({
     }
   }, []);
 
+  // One row when everything fits; otherwise the steps drop to their own full-width row and
+  // the extra buttons fold into the ⋯ menu.
   useEffect(() => {
     if (variant === "minimal") return;
     const header = headerRef.current;
     const inner = innerRef.current;
-    const menu = menuRef.current;
-    if (!header || !inner || !menu) return;
+    if (!header || !inner) return;
 
-    let currentlyWide = false;
-    let lastCollapsedWidth = 0;
     let rafId = 0;
-
-    const syncLayout = (forceMeasure = false) => {
-      const currentWidth = header.clientWidth;
-      if (!forceMeasure && !currentlyWide && currentWidth <= lastCollapsedWidth) {
-        return;
-      }
-
-      const wasOpen = menu.matches(":popover-open") || menu.classList.contains(":popover-open");
-
-      header.classList.add("is-measuring");
-      header.classList.add("is-wide");
-      menu.removeAttribute("popover");
-
+    const syncLayout = () => {
+      header.classList.add("is-measuring", "is-wide");
       const fitsInline = inner.scrollWidth <= inner.clientWidth;
-      currentlyWide = fitsInline;
-      setIsWide(fitsInline);
-
-      if (fitsInline) {
-        menu.removeAttribute("popover");
-        lastCollapsedWidth = 0;
-      } else {
-        header.classList.remove("is-wide");
-        menu.setAttribute("popover", "auto");
-        lastCollapsedWidth = currentWidth;
-        if (wasOpen && typeof menu.showPopover === "function") {
-          try {
-            menu.showPopover();
-          } catch {
-            // Ignore transition errors.
-          }
-        }
-      }
-
+      if (!fitsInline) header.classList.remove("is-wide");
       cancelAnimationFrame(rafId);
-      rafId = requestAnimationFrame(() => {
-        header.classList.remove("is-measuring");
-      });
+      rafId = requestAnimationFrame(() => header.classList.remove("is-measuring"));
     };
 
-    syncLayout(true);
-
-    if (typeof ResizeObserver === "undefined") {
-      return () => cancelAnimationFrame(rafId);
-    }
-
-    const observer = new ResizeObserver(() => {
-      syncLayout(false);
-    });
+    syncLayout();
+    if (typeof ResizeObserver === "undefined") return () => cancelAnimationFrame(rafId);
+    const observer = new ResizeObserver(syncLayout);
     observer.observe(header);
-    observer.observe(menu);
-
     return () => {
       cancelAnimationFrame(rafId);
       observer.disconnect();
     };
   }, [variant]);
 
-  const handleLinkClick = () => {
-    const menu = menuRef.current;
-    if (!isWide && menu && typeof menu.hidePopover === "function") {
+  const closeMore = () => {
+    const menu = moreRef.current;
+    if (menu && typeof menu.hidePopover === "function") {
       try {
         menu.hidePopover();
       } catch {
-        // Ignore if already closed.
+        // Already closed.
       }
     }
   };
 
-  return (
-    <header ref={headerRef} className="site-header">
-      <div ref={innerRef} className="header-inner">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2.5 text-[15px] font-semibold tracking-tight text-[#1d1d1f] no-underline"
-        >
-          <span
-            className="inline-flex size-8 items-center justify-center rounded-xl bg-[#1d1d1f] text-white shadow-2xs"
-            aria-hidden="true"
-          >
-            <Layers className="size-4" />
-          </span>
-          <span>DataPilot</span>
-        </Link>
+  const logo = (
+    <Link
+      href="/"
+      className="inline-flex items-center gap-2.5 text-[15px] font-semibold tracking-tight text-[#1d1d1f] no-underline"
+    >
+      <span
+        className="inline-flex size-8 items-center justify-center rounded-xl bg-[#1d1d1f] text-white shadow-2xs"
+        aria-hidden="true"
+      >
+        <Layers className="size-4" />
+      </span>
+      <span>DataPilot</span>
+    </Link>
+  );
 
-        {variant === "minimal" ? (
+  if (variant === "minimal") {
+    return (
+      <header ref={headerRef} className="site-header">
+        <div ref={innerRef} className="header-inner">
+          {logo}
           <div className="flex items-center gap-3">
             <AccountNav />
             <ThemeToggle />
           </div>
-        ) : (
-          <>
-            <nav className="site-nav" aria-label="Steps">
-              <button
-                className="menu-button"
-                type="button"
-                popoverTarget="site-menu"
-                popoverTargetAction="toggle"
-                aria-controls="site-menu"
-              >
-                <Menu className="size-4" aria-hidden="true" />
-                <span>
-                  {currentStep >= 0 ? `Step ${currentStep + 1}/${steps.length}` : "Steps"}
-                </span>
-              </button>
+        </div>
+      </header>
+    );
+  }
 
-              <ol
-                ref={menuRef}
-                id="site-menu"
-                className="site-menu step-menu"
-                {...({ popover: "auto" } as Record<string, string>)}
-              >
-                {steps.map((step, idx) => {
-                  const isCurrent = idx === currentStep;
-                  const isBefore = currentStep >= 0 && idx < currentStep;
-                  return (
-                    <li key={step.id} className="step-item">
-                      {idx > 0 && (
-                        <ChevronRight className="step-sep size-3.5 text-[#c7c7cc]" aria-hidden="true" />
-                      )}
-                      <Link
-                        href={step.href}
-                        aria-current={isCurrent ? "step" : undefined}
-                        onClick={handleLinkClick}
-                        className="step-link"
-                        data-state={isCurrent ? "current" : isBefore ? "before" : "after"}
-                      >
-                        <span className="step-dot" aria-hidden="true">
-                          {isBefore ? <Check className="size-3" strokeWidth={3} /> : idx + 1}
-                        </span>
-                        <span>{step.label}</span>
-                        <span className="visually-hidden">
-                          {`, step ${idx + 1} of ${steps.length}`}
-                        </span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ol>
-            </nav>
+  return (
+    <>
+      <header ref={headerRef} className="site-header">
+        <div ref={innerRef} className="header-inner">
+          {logo}
 
-            <div className="header-actions flex items-center gap-1.5 sm:gap-2">
-              {apiHealth === "offline" && (
-                <span
-                  role="status"
-                  className="hidden items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 sm:inline-flex"
-                >
-                  <span aria-hidden="true" className="size-2 rounded-full bg-rose-500" />
-                  Can&apos;t reach DataPilot
-                </span>
-              )}
-              <Link
-                href="/"
-                aria-label="New file"
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-black/10 bg-white px-3 text-sm font-medium text-[#1d1d1f] no-underline shadow-2xs transition hover:border-black/20 sm:px-3.5"
-              >
+          <nav className="site-nav" aria-label="Steps">
+            <ol className="step-list">
+              {steps.map((step, idx) => {
+                const isCurrent = idx === currentStep;
+                const isBefore = currentStep >= 0 && idx < currentStep;
+                const state = isCurrent ? "current" : isBefore ? "before" : "after";
+                return (
+                  <li key={step.id} className="step-item" data-state={state}>
+                    {idx > 0 && (
+                      <ChevronRight className="step-sep size-3.5 text-[#c7c7cc]" aria-hidden="true" />
+                    )}
+                    <Link
+                      href={step.href}
+                      aria-current={isCurrent ? "step" : undefined}
+                      className="step-link"
+                      data-state={state}
+                    >
+                      <span className="step-dot" aria-hidden="true">
+                        {isBefore ? <Check className="size-3" strokeWidth={3} /> : idx + 1}
+                      </span>
+                      <span className="step-label">{step.label}</span>
+                      <span className="visually-hidden">{`, step ${idx + 1} of ${steps.length}`}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ol>
+          </nav>
+
+          {apiHealth === "offline" && (
+            <span
+              role="status"
+              className="offline-pill inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700"
+            >
+              <span aria-hidden="true" className="size-2 rounded-full bg-rose-500" />
+              <span className="offline-text">Can&apos;t reach DataPilot</span>
+            </span>
+          )}
+
+          {/* Wide screens: every action in the bar. */}
+          <div className="header-actions header-actions-full flex items-center gap-2">
+            <Link
+              href="/"
+              aria-label="New file"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-black/10 bg-white px-3.5 text-sm font-medium text-[#1d1d1f] no-underline shadow-2xs transition hover:border-black/20"
+            >
+              <Plus className="size-4" aria-hidden="true" />
+              <span>New file</span>
+            </Link>
+            <ThemeToggle showLabel={false} />
+            <AccountNav />
+          </div>
+
+          {/* Narrow screens: the same actions behind one ⋯ button. */}
+          <div className="header-actions header-actions-compact">
+            <button
+              type="button"
+              className="more-button"
+              popoverTarget="header-more"
+              popoverTargetAction="toggle"
+              aria-label="More options"
+            >
+              <Ellipsis className="size-5" aria-hidden="true" />
+            </button>
+            <div
+              ref={moreRef}
+              id="header-more"
+              className="more-menu"
+              {...({ popover: "auto" } as Record<string, string>)}
+            >
+              <Link href="/" className="more-item" onClick={closeMore}>
                 <Plus className="size-4" aria-hidden="true" />
-                <span className="hidden sm:inline">New file</span>
+                New file
               </Link>
-              <ThemeToggle showLabel={false} />
-              <AccountNav />
+              <ThemeToggle variant="menu" />
+              <AccountNav variant="menu" onNavigate={closeMore} />
             </div>
-          </>
-        )}
-      </div>
-    </header>
+          </div>
+        </div>
+      </header>
+
+      {showStepBar && (
+        <nav
+          className="next-step-bar"
+          aria-label="Next step"
+          data-visible={nearEnd ? "true" : "false"}
+          inert={!nearEnd}
+        >
+          {previous ? (
+            <Link href={previous.href} className="next-step-back" aria-label={`Back to ${previous.label}`}>
+              <ArrowLeft className="size-4" aria-hidden="true" />
+            </Link>
+          ) : (
+            <span className="next-step-back is-placeholder" aria-hidden="true" />
+          )}
+          {next ? (
+            <Link href={next.href} className="next-step-go">
+              <span>
+                <span className="next-step-kicker">Next</span>
+                {next.label}
+              </span>
+              <ArrowRight className="size-3.5" aria-hidden="true" />
+            </Link>
+          ) : (
+            <Link href="/" className="next-step-go">
+              <span>
+                <span className="next-step-kicker">All done</span>
+                New file
+              </span>
+              <Plus className="size-3.5" aria-hidden="true" />
+            </Link>
+          )}
+        </nav>
+      )}
+    </>
   );
 }
