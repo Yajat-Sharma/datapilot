@@ -3,28 +3,29 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { AlertCircle, ArrowLeft, Download, FileSpreadsheet } from "lucide-react";
+import { AlertCircle, ArrowLeft, FileSpreadsheet } from "lucide-react";
 import { Navbar, type ApiHealthState } from "@/components/Navbar";
 import { BeforeAfterComparison } from "@/components/quality/BeforeAfterComparison";
 import { CleaningWorkbench } from "@/components/quality/CleaningWorkbench";
-import { FlaggedRowsPanel } from "@/components/quality/FlaggedRowsPanel";
-import { QualityOverviewMetrics } from "@/components/quality/QualityOverviewMetrics";
-import { QualityScoreCard } from "@/components/quality/QualityScoreCard";
-import { RecommendationsPanel } from "@/components/quality/RecommendationsPanel";
-import { ReproducibleRecipesCard } from "@/components/quality/ReproducibleRecipesCard";
+import { CleanedFileCard } from "@/components/quality/CleanedFileCard";
+import { HealthScoreCard } from "@/components/quality/HealthScoreCard";
 import {
   ApiError,
   applyCleaning,
+  fetchAutoClean,
   fetchDatasetState,
   fetchHealth,
+  getAutoCleanExportUrl,
   getExportCsvUrl,
   previewCleaning,
   resetDataset,
   splitFilename,
   undoCleaning,
+  type ExportFormat,
 } from "@/lib/api";
 import { getLatestDatasetId } from "@/lib/recentAnalyses";
 import type {
+  AutoCleanResponse,
   CleaningOperation,
   CleaningResponse,
   DatasetStateResponse,
@@ -41,6 +42,10 @@ function QualityWorkspace() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isBusy, setIsBusy] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // Errors from custom cleaning steps show inside that section, not at the top of the page.
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [autoClean, setAutoClean] = useState<AutoCleanResponse | null>(null);
+  const [autoCleanError, setAutoCleanError] = useState<string | null>(null);
 
   const [queuedOperations, setQueuedOperations] = useState<CleaningOperation[]>([]);
   const [comparison, setComparison] = useState<CleaningResponse | null>(null);
@@ -71,6 +76,16 @@ function QualityWorkspace() {
 
     setIsLoading(true);
     setErrorMessage(null);
+    setAutoClean(null);
+    setAutoCleanError(null);
+    fetchAutoClean(targetId, controller.signal)
+      .then(setAutoClean)
+      .catch((error) => {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        setAutoCleanError(
+          error instanceof ApiError ? error.message : "Could not prepare the cleaned file."
+        );
+      });
     fetchDatasetState(targetId, controller.signal)
       .then((state) => {
         setDatasetState(state);
@@ -92,11 +107,12 @@ function QualityWorkspace() {
   }, [queryDatasetId]);
 
   const handleQueueOperation = (op: CleaningOperation) => {
-    setErrorMessage(null);
+    setActionError(null);
     setQueuedOperations((prev) => [...prev, op]);
   };
 
   const handleRemoveQueued = (index: number) => {
+    setActionError(null);
     setQueuedOperations((prev) => prev.filter((_, idx) => idx !== index));
   };
 
@@ -106,13 +122,13 @@ function QualityWorkspace() {
   const runPreview = async (operations: CleaningOperation[]) => {
     if (!datasetState || operations.length === 0) return;
     setIsBusy(true);
-    setErrorMessage(null);
+    setActionError(null);
     try {
       const resp = await previewCleaning(datasetState.dataset_id, operations);
       setComparison(resp);
       setPreviewedKey(queueKey(operations, resp.current_version));
     } catch (error) {
-      setErrorMessage(
+      setActionError(
         error instanceof ApiError ? error.message : "Failed to preview cleaning changes."
       );
     } finally {
@@ -121,13 +137,6 @@ function QualityWorkspace() {
   };
 
   const handlePreview = () => runPreview(queuedOperations);
-
-  // Quick fixes are added to the queue and previewed; they are never committed directly.
-  const handlePreviewRecommended = (operations: CleaningOperation[]) => {
-    const next = [...queuedOperations, ...operations];
-    setQueuedOperations(next);
-    void runPreview(next);
-  };
 
   const canApply =
     datasetState !== null &&
@@ -154,20 +163,16 @@ function QualityWorkspace() {
     );
   };
 
-  const handleQueueBatch = (operations: CleaningOperation[]) => {
-    setQueuedOperations((prev) => [...prev, ...operations]);
-  };
-
   const handleApply = async () => {
     if (!datasetState || !canApply) return;
     setIsBusy(true);
-    setErrorMessage(null);
+    setActionError(null);
     try {
       const resp = await applyCleaning(datasetState.dataset_id, queuedOperations);
       syncFromMutationResponse(resp);
       setQueuedOperations([]);
     } catch (error) {
-      setErrorMessage(
+      setActionError(
         error instanceof ApiError ? error.message : "Failed to apply cleaning operations."
       );
     } finally {
@@ -178,12 +183,12 @@ function QualityWorkspace() {
   const handleUndo = async () => {
     if (!datasetState) return;
     setIsBusy(true);
-    setErrorMessage(null);
+    setActionError(null);
     try {
       const resp = await undoCleaning(datasetState.dataset_id);
       syncFromMutationResponse(resp);
     } catch (error) {
-      setErrorMessage(error instanceof ApiError ? error.message : "Failed to undo cleaning step.");
+      setActionError(error instanceof ApiError ? error.message : "Failed to undo cleaning step.");
     } finally {
       setIsBusy(false);
     }
@@ -192,19 +197,23 @@ function QualityWorkspace() {
   const handleReset = async () => {
     if (!datasetState) return;
     setIsBusy(true);
-    setErrorMessage(null);
+    setActionError(null);
     try {
       const resp = await resetDataset(datasetState.dataset_id);
       syncFromMutationResponse(resp);
       setQueuedOperations([]);
     } catch (error) {
-      setErrorMessage(error instanceof ApiError ? error.message : "Failed to reset dataset.");
+      setActionError(error instanceof ApiError ? error.message : "Failed to reset dataset.");
     } finally {
       setIsBusy(false);
     }
   };
 
   const filenameParts = datasetState ? splitFilename(datasetState.filename) : null;
+  const fileFormat: ExportFormat =
+    datasetState && datasetState.filename.toLowerCase().endsWith(".pdf") ? "pdf" : "csv";
+  const formatLabel = fileFormat === "pdf" ? "PDF" : "CSV";
+  const customSteps = datasetState ? datasetState.history.slice(1).map((snap) => snap.label) : [];
 
   return (
     <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
@@ -250,26 +259,9 @@ function QualityWorkspace() {
                   <span>{filenameParts.stem}</span>
                   {filenameParts.ext}
                 </span>
-                <span className="rounded-full bg-[#f5f5f7] px-2.5 py-0.5 font-mono text-xs text-[#6e6e73]">
-                  v{datasetState.current_version}
-                </span>
               </div>
-              <a
-                href={getExportCsvUrl(datasetState.dataset_id, datasetState.current_version)}
-                download
-                className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#0077ed] to-[#005ec4] px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-[#0071e3]/30 ring-2 ring-[#0071e3]/20 ring-offset-2 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-[#0071e3]/40 hover:brightness-105 active:translate-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0071e3]"
-              >
-                <Download className="size-4" aria-hidden="true" />
-                <span>Download Cleaned CSV</span>
-              </a>
               <Link
-                href={`/checks?datasetId=${encodeURIComponent(datasetState.dataset_id)}`}
-                className="inline-flex items-center rounded-full border border-black/10 bg-white px-4 py-2 text-xs font-medium text-[#1d1d1f] transition hover:bg-[#f5f5f7]"
-              >
-                Quality Checks
-              </Link>
-              <Link
-                href={`/eda?datasetId=${encodeURIComponent(datasetState.dataset_id)}&version=${datasetState.current_version}`}
+                href={`/eda?datasetId=${encodeURIComponent(datasetState.dataset_id)}`}
                 className="inline-flex items-center rounded-full border border-black/10 bg-white px-4 py-2 text-xs font-medium text-[#1d1d1f] transition hover:bg-[#f5f5f7]"
               >
                 Explore Insights
@@ -281,7 +273,7 @@ function QualityWorkspace() {
         {isLoading && (
           <div className="mt-8 rounded-3xl border border-black/8 bg-white p-8 text-center shadow-[var(--shadow-card)]">
             <p className="text-sm font-medium text-[#1d1d1f]">
-              Profiling dataset quality and statistics...
+              Loading your file...
             </p>
             <div className="mx-auto mt-4 max-w-xs">
               <label htmlFor="profile-progress" className="visually-hidden">
@@ -316,8 +308,7 @@ function QualityWorkspace() {
           <section className="mt-8 rounded-3xl border border-black/8 bg-white p-8 text-center shadow-[var(--shadow-card)]">
             <h2 className="text-lg font-semibold text-[#1d1d1f]">No active dataset loaded</h2>
             <p className="mx-auto mt-2 max-w-md text-sm text-[#6e6e73]">
-              Upload a CSV file on the homepage first to run profiling, compute your Data Quality
-              Score, and preview reversible cleaning transformations.
+              Upload a file on the homepage first, then come back here to download a cleaned copy.
             </p>
             <Link
               href="/"
@@ -330,15 +321,40 @@ function QualityWorkspace() {
 
         {!isLoading && datasetState && (
           <div className="mt-8 space-y-6">
-            <QualityScoreCard profile={datasetState.profile} />
-
-            <RecommendationsPanel
-              recommendations={datasetState.profile.recommendations}
-              isBusy={isBusy}
-              onQueueOperation={handleQueueOperation}
-              onPreviewOne={(op) => handlePreviewRecommended([op])}
-              onPreviewAll={handlePreviewRecommended}
-            />
+            {autoClean ? (
+              <>
+                <CleanedFileCard
+                  headingId="cleaned-file-heading"
+                  title="Your cleaned file is ready"
+                  subtitle="We fixed everything we found. Your original upload is kept as it was."
+                  downloadHref={getAutoCleanExportUrl(datasetState.dataset_id, fileFormat)}
+                  downloadLabel={`Download cleaned ${formatLabel}`}
+                  diff={autoClean.diff}
+                  fixes={autoClean.fixes}
+                  columns={autoClean.after_columns}
+                  rows={autoClean.after_preview_rows}
+                />
+                <HealthScoreCard
+                  scoreBefore={autoClean.quality_score_before}
+                  scoreAfter={autoClean.quality_score_after}
+                  breakdown={autoClean.score_breakdown_after}
+                />
+              </>
+            ) : autoCleanError ? (
+              <p role="status" className="rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-sm text-amber-900">
+                {autoCleanError} You can still clean it step by step below.
+              </p>
+            ) : (
+              <div className="rounded-3xl border border-black/8 bg-white p-8 text-center shadow-[var(--shadow-card)]">
+                <p className="text-sm font-medium text-[#1d1d1f]">Cleaning your file...</p>
+                <div className="mx-auto mt-4 max-w-xs">
+                  <label htmlFor="auto-clean-progress" className="visually-hidden">
+                    Cleaning your file
+                  </label>
+                  <progress id="auto-clean-progress" className="datapilot-progress" />
+                </div>
+              </div>
+            )}
 
             <CleaningWorkbench
               columns={datasetState.profile.columns}
@@ -355,15 +371,30 @@ function QualityWorkspace() {
               canApply={canApply}
               onUndo={handleUndo}
               onReset={handleReset}
+              error={actionError}
+              onDismissError={() => setActionError(null)}
             />
 
-            {comparison && <BeforeAfterComparison comparison={comparison} />}
+            {comparison?.is_preview && <BeforeAfterComparison comparison={comparison} />}
 
-            <QualityOverviewMetrics profile={datasetState.profile} />
-
-            <FlaggedRowsPanel flaggedRows={datasetState.profile.flagged_rows ?? []} />
-
-            {/* ReproducibleRecipesCard hidden — not user-facing */}
+            {customSteps.length > 0 && (
+              <CleanedFileCard
+                headingId="custom-file-heading"
+                tone="secondary"
+                title="Custom cleaned file"
+                subtitle="Only the changes you chose were made. Everything else is exactly as you uploaded it."
+                downloadHref={getExportCsvUrl(
+                  datasetState.dataset_id,
+                  datasetState.current_version,
+                  fileFormat
+                )}
+                downloadLabel={`Download custom ${formatLabel}`}
+                changes={customSteps}
+                fixes={[]}
+                columns={datasetState.columns}
+                rows={datasetState.preview_rows}
+              />
+            )}
           </div>
         )}
       </main>

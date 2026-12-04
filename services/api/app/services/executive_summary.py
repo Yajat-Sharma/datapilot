@@ -254,10 +254,10 @@ def _build_headline_metrics(
             metrics.append(
                 KeyMetricHighlight(
                     id="metric-orders",
-                    label=f"Unique ({order_col})",
+                    label="Orders",
                     value_formatted=_fmt_number(order_count),
                     source_column=order_col,
-                    context=f"Across {overview.row_count:,} total rows",
+                    context=f"Different '{order_col}' values",
                 )
             )
         if prod_col and prod_col in categorical_by_name and categorical_by_name[prod_col].mode:
@@ -454,6 +454,19 @@ def generate_executive_summary(
     relationships: RelationshipAnalysis,
 ) -> ExecutiveSummary:
     """Build a plain-English, verified Executive Summary without inventing metrics."""
+    # ID-like number columns (Order ID, Zip) are left out: their averages and ranges mean nothing.
+    id_columns = {n.column for n in numeric_analysis if n.is_identifier}
+    numeric_analysis = [n for n in numeric_analysis if not n.is_identifier]
+    if id_columns:
+        correlations = correlations.model_copy(
+            update={
+                "top_relationships": [
+                    p
+                    for p in correlations.top_relationships
+                    if p.column_a not in id_columns and p.column_b not in id_columns
+                ]
+            }
+        )
     numeric_cols = [n.column for n in numeric_analysis]
     categorical_cols = [c.column for c in categorical_analysis]
     numeric_by_name = {n.column: n for n in numeric_analysis}
@@ -494,7 +507,7 @@ def generate_executive_summary(
         )
 
     dataset_overview = (
-        f"This {domain_info.domain_label.lower()} ('{overview.filename}', version v{overview.version}) "
+        f"This {domain_info.domain_label.lower()} ('{overview.filename}') "
         f"contains {overview.row_count:,} records across {overview.column_count} columns "
         f"({overview.numeric_column_count} numeric and {overview.categorical_column_count} text/category columns)."
     )
@@ -845,19 +858,19 @@ def generate_executive_summary(
     next_steps: list[str] = []
     if overview.missing_cell_count > 0 or overview.duplicate_row_count > 0:
         next_steps.append(
-            "Open Clean My Data to fix blank cells or duplicate rows, preview exact changes, and export a cleaned CSV."
+            "Open Clean My Data to fix empty cells or repeated rows and download a cleaned file."
         )
     if outlier_total > 0:
         next_steps.append(
-            "Inspect the unusual values flagged above to confirm whether they are real extremes or entry mistakes."
+            "Check the unusual numbers mentioned above to make sure they are real and not typing mistakes."
         )
     if len(numeric_analysis) >= 1 and len(categorical_analysis) >= 1:
         next_steps.append(
-            "Switch to Explore Visuals below to compare groups side by side or test custom GroupBy breakdowns."
+            "Use the charts below to compare groups side by side."
         )
     if not next_steps:
         next_steps.append(
-            "Your dataset is clean and ready—export the Insights Report (.md or .json) to share your findings."
+            "Your data is clean and ready. Download the summary to share what you found."
         )
 
     return ExecutiveSummary(

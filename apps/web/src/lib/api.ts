@@ -6,6 +6,7 @@ import type {
 } from "@/types/contracts";
 import type { EdaReportResponse, GroupByResult } from "@/types/eda";
 import type {
+  AutoCleanResponse,
   CleaningOperation,
   CleaningRecipeResponse,
   CleaningResponse,
@@ -167,9 +168,35 @@ export async function uploadPdfFile(file: File, signal?: AbortSignal): Promise<P
   return parseApiResponse<PdfUploadResponse>(response, "PDF extraction failed");
 }
 
-export function getExportCsvUrl(datasetId: string, version?: number | null): string {
-  const query = typeof version === "number" ? `?version=${version}` : "";
+export type ExportFormat = "csv" | "pdf";
+
+export function getExportCsvUrl(
+  datasetId: string,
+  version?: number | null,
+  format: ExportFormat = "csv"
+): string {
+  const params = new URLSearchParams();
+  if (typeof version === "number") params.set("version", String(version));
+  if (format !== "csv") params.set("format", format);
+  const query = params.toString() ? `?${params.toString()}` : "";
   return `${API_BASE_URL}/api/datasets/${encodeURIComponent(datasetId)}/export${query}`;
+}
+
+/** Download link for the one-click cleaned file (every suggested fix applied to the original). */
+export function getAutoCleanExportUrl(datasetId: string, format: ExportFormat = "csv"): string {
+  const query = format !== "csv" ? `?format=${format}` : "";
+  return `${API_BASE_URL}/api/datasets/${encodeURIComponent(datasetId)}/auto-clean/export${query}`;
+}
+
+export async function fetchAutoClean(
+  datasetId: string,
+  signal?: AbortSignal
+): Promise<AutoCleanResponse> {
+  const response = await safeFetch(
+    `${API_BASE_URL}/api/datasets/${encodeURIComponent(datasetId)}/auto-clean`,
+    { method: "GET", signal, headers: { Accept: "application/json" } }
+  );
+  return parseApiResponse<AutoCleanResponse>(response, "Failed to clean the file");
 }
 
 export async function fetchCleaningRecipe(
@@ -281,16 +308,26 @@ export function invalidateEdaCache(datasetId: string): void {
   }
 }
 
+/** Which file insights describe: the one-click cleaned file, or a stored version number. */
+export type EdaSource = "cleaned" | number;
+
+function edaSourceQuery(source: EdaSource | null | undefined): string {
+  if (source === "cleaned") return "cleaned=true";
+  if (typeof source === "number") return `version=${source}`;
+  return "";
+}
+
 export async function fetchDatasetEda(
   datasetId: string,
-  version?: number | null,
+  source?: EdaSource | null,
   signal?: AbortSignal
 ): Promise<EdaReportResponse> {
-  const cacheKey = `${datasetId}:${version ?? "latest"}`;
+  const cacheKey = `${datasetId}:${source ?? "latest"}`;
   const hit = _edaClientCache.get(cacheKey);
   if (hit && Date.now() - hit.ts < _EDA_CLIENT_TTL_MS) return hit.report;
 
-  const query = typeof version === "number" ? `?version=${version}` : "";
+  const qs = edaSourceQuery(source);
+  const query = qs ? `?${qs}` : "";
   const response = await safeFetch(
     `${API_BASE_URL}/api/datasets/${encodeURIComponent(datasetId)}/eda${query}`,
     {
@@ -305,17 +342,22 @@ export async function fetchDatasetEda(
   return report;
 }
 
+/** Word (.docx) version of the Explore Insights summary for the chosen file. */
+export function getInsightsWordUrl(datasetId: string, source?: EdaSource | null): string {
+  const qs = edaSourceQuery(source);
+  return `${API_BASE_URL}/api/datasets/${encodeURIComponent(datasetId)}/eda/report.docx${qs ? `?${qs}` : ""}`;
+}
+
 export async function fetchDatasetGroupBy(
   datasetId: string,
   groupBy: string,
   metric: string,
-  version?: number | null,
+  source?: EdaSource | null,
   signal?: AbortSignal
 ): Promise<GroupByResult> {
   const params = new URLSearchParams({ group_by: groupBy, metric });
-  if (typeof version === "number") {
-    params.set("version", String(version));
-  }
+  if (source === "cleaned") params.set("cleaned", "true");
+  else if (typeof source === "number") params.set("version", String(source));
   const response = await safeFetch(
     `${API_BASE_URL}/api/datasets/${encodeURIComponent(datasetId)}/eda/groupby?${params.toString()}`,
     {

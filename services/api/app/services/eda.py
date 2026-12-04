@@ -1,6 +1,7 @@
 """Modular Exploratory Data Analysis (EDA) engine built on Pandas, NumPy, and SciPy."""
 
 import math
+import re
 from typing import Literal
 
 import numpy as np
@@ -63,6 +64,26 @@ def _safe_float(value: float | int | np.floating | np.integer | None, digits: in
     if math.isnan(f_val) or math.isinf(f_val):
         return None
     return round(f_val, digits)
+
+
+_ID_WORDS = {"id", "code", "zip", "postal", "phone", "index", "sku", "uuid", "pin"}
+_NUMBER_WORDS = {"no", "num", "number"}
+
+
+def _name_words(name: str) -> list[str]:
+    spaced = re.sub(r"([a-z0-9])([A-Z])", r" ", name)
+    return [w for w in re.split(r"[^a-z0-9]+", spaced.lower()) if w]
+
+
+def is_identifier_column(name: str, unique_count: int, count: int) -> bool:
+    """True for number columns that label rows (Order ID, Zip, Invoice No) rather than measure them."""
+    words = _name_words(name)
+    if not words:
+        return False
+    if set(words) & _ID_WORDS:
+        return True
+    # "Invoice No" / "Ticket Number" are IDs only when every value is different.
+    return words[-1] in _NUMBER_WORDS and count >= 3 and unique_count == count
 
 
 def _format_bin_edge(value: float) -> str:
@@ -307,6 +328,7 @@ def _analyze_numeric_column(col_name: str, series: pd.Series, total_rows: int) -
         count=n,
         missing_count=missing_count,
         missing_percentage=missing_pct,
+        is_identifier=is_identifier_column(col_name, unique_count, n),
         unique_count=unique_count,
         is_constant=is_constant,
         sample_sufficiency=sufficiency,
@@ -598,7 +620,7 @@ def _compute_relationships(
         for c in categorical_summaries
         if c.cardinality_level in ("binary", "low", "medium") and c.unique_count >= 2
     ]
-    usable_metrics = [n.column for n in numeric_summaries if n.count >= 2]
+    usable_metrics = [n.column for n in numeric_summaries if n.count >= 2 and not n.is_identifier]
 
     groupby_summaries: list[GroupByResult] = []
     for group_col in usable_groups[:2]:

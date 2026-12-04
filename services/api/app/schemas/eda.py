@@ -52,6 +52,8 @@ class NumericEdaSummary(BaseModel):
     count: int = Field(ge=0)
     missing_count: int = Field(ge=0)
     missing_percentage: float = Field(ge=0.0, le=100.0)
+    # IDs, codes and phone numbers are stored as numbers but their averages mean nothing.
+    is_identifier: bool = False
     unique_count: int = Field(ge=0)
     is_constant: bool
     sample_sufficiency: Literal["sufficient", "limited", "insufficient"]
@@ -180,6 +182,8 @@ class EdaOverview(BaseModel):
     missing_percentage: float = Field(ge=0.0, le=100.0)
     duplicate_row_count: int = Field(ge=0)
     available_versions: list[SnapshotMeta] = Field(default_factory=list)
+    # True when the report describes the one-click cleaned file rather than a stored version.
+    is_cleaned_file: bool = False
     warnings: list[str] = Field(default_factory=list)
 
 

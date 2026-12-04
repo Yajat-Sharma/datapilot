@@ -1035,3 +1035,21 @@ progress.loading-spinner:indeterminate {
   background-position: center;
   mask-image: radial-gradient(120% 90% at 50% 30%, black 30%, transparent 85%);
 }
+
+/* Explore Insights: each finding slides in when it is picked. */
+@keyframes finding-enter {
+  from {
+    transform: translate3d(0, 8px, 0);
+    opacity: 0;
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .finding-enter {
+    animation: finding-enter 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}

@@ -3,7 +3,7 @@
 from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
-from app.schemas.profiling import DatasetProfileReport
+from app.schemas.profiling import DatasetProfileReport, QualityScoreBreakdown
 from app.schemas.upload import CellValue
 
 
@@ -106,6 +106,22 @@ class CleaningDiffSummary(BaseModel):
     quality_score_delta: float
     operations_applied: list[OperationChangeSummary]
     column_drift: list[ColumnDriftMetric] = Field(default_factory=list)
+
+
+class AutoCleanResponse(BaseModel):
+    """Summary of the one-click cleaned file: every suggested fix applied to the original upload."""
+
+    dataset_id: str
+    filename: str
+    source_format: Literal["csv", "pdf"]
+    quality_score_before: float = Field(ge=0.0, le=100.0)
+    quality_score_after: float = Field(ge=0.0, le=100.0)
+    quality_grade_after: str
+    score_breakdown_after: QualityScoreBreakdown
+    diff: CleaningDiffSummary
+    fixes: list[str]
+    after_columns: list[str]
+    after_preview_rows: list[dict[str, CellValue]]
 
 
 class SnapshotMeta(BaseModel):

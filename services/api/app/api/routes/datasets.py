@@ -5,7 +5,9 @@ sync handlers in a worker thread instead of blocking the event loop for every ot
 """
 
 from pathlib import Path
+from typing import Literal
 
+import pandas as pd
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 
@@ -13,17 +15,20 @@ from app.api.routes.eda import purge_eda_cache
 
 from app.core.config import Settings, get_settings
 from app.schemas.cleaning import (
+    AutoCleanResponse,
     CleaningRecipeResponse,
     CleaningRequest,
     CleaningResponse,
     DatasetStateResponse,
 )
 from app.schemas.profiling import DatasetProfileReport
+from app.services.auto_clean import build_auto_clean
 from app.services.cleaner import compute_snapshot_diff, run_cleaning_pipeline
 from app.services.dataset_store import DatasetStore, get_dataset_store, session_operations
 from app.services.recipe_generator import generate_pandas_recipe_script
 from app.services.recipe_runtime import escape_spreadsheet_formulas
 from app.services.serializers import dataframe_to_preview_rows
+from app.services.table_pdf import dataframe_to_pdf
 
 router = APIRouter(prefix="/api/datasets", tags=["datasets"])
 
@@ -229,6 +234,37 @@ def reset_to_original(
     )
 
 
+ExportFormat = Literal["csv", "pdf"]
+_ESCAPE_HELP = (
+    "Prefix text cells starting with =, +, -, @ (or tab/CR) with an apostrophe so spreadsheet "
+    "apps don't execute them. Set false for raw values in pipelines that never open in Excel."
+)
+
+
+def _source_format(filename: str) -> Literal["csv", "pdf"]:
+    return "pdf" if filename.lower().endswith(".pdf") else "csv"
+
+
+def _file_response(
+    df: pd.DataFrame, filename: str, download_stem: str, fmt: ExportFormat, escape_formulas: bool
+) -> Response:
+    if fmt == "pdf":
+        content = dataframe_to_pdf(df, title=f"{Path(filename).name} - cleaned")
+        media_type = "application/pdf"
+    else:
+        export_df = escape_spreadsheet_formulas(df) if escape_formulas else df
+        content = export_df.to_csv(index=False).encode("utf-8")
+        media_type = "text/csv; charset=utf-8"
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{download_stem}.{fmt}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
 @router.get("/{dataset_id}/export")
 def export_dataset_csv(
     dataset_id: str,
@@ -237,30 +273,55 @@ def export_dataset_csv(
         ge=0,
         description="Optional snapshot version to export; defaults to the currently active version.",
     ),
-    escape_formulas: bool = Query(
-        default=True,
-        description=(
-            "Prefix text cells starting with =, +, -, @ (or tab/CR) with an apostrophe so spreadsheet "
-            "apps don't execute them. Set false for raw values in pipelines that never open in Excel."
-        ),
-    ),
+    format: ExportFormat = Query(default="csv", description="File type to download."),
+    escape_formulas: bool = Query(default=True, description=_ESCAPE_HELP),
     store: DatasetStore = Depends(get_dataset_store),
 ) -> Response:
-    """Download the requested dataset snapshot as a UTF-8 CSV attachment."""
+    """Download the requested dataset snapshot as a CSV (or PDF table) attachment."""
     session, snapshot = store.get_snapshot(dataset_id, version=version)
-    export_df = escape_spreadsheet_formulas(snapshot.df) if escape_formulas else snapshot.df
-    csv_text = export_df.to_csv(index=False)
     stem = Path(session.filename).stem or "dataset"
-    download_name = f"{stem}_v{snapshot.version}_cleaned.csv"
-
-    return Response(
-        content=csv_text.encode("utf-8"),
-        media_type="text/csv; charset=utf-8",
-        headers={
-            "Content-Disposition": f'attachment; filename="{download_name}"',
-            "Cache-Control": "no-store",
-        },
+    return _file_response(
+        snapshot.df, session.filename, f"{stem}_v{snapshot.version}_cleaned", format, escape_formulas
     )
+
+
+@router.get("/{dataset_id}/auto-clean", response_model=AutoCleanResponse)
+def get_auto_clean(
+    dataset_id: str,
+    settings: Settings = Depends(get_settings),
+    store: DatasetStore = Depends(get_dataset_store),
+) -> AutoCleanResponse:
+    """Summarise the one-click cleaned file: every suggested fix applied to the original upload."""
+    session = store.get_session(dataset_id)
+    result = build_auto_clean(session)
+    fixes = [op.description for op in result.diff.operations_applied if op.description]
+    return AutoCleanResponse(
+        dataset_id=session.dataset_id,
+        filename=session.filename,
+        source_format=_source_format(session.filename),
+        quality_score_before=result.before_profile.quality_score,
+        quality_score_after=result.after_profile.quality_score,
+        quality_grade_after=result.after_profile.quality_grade,
+        score_breakdown_after=result.after_profile.score_breakdown,
+        diff=result.diff,
+        fixes=fixes,
+        after_columns=[str(c) for c in result.df.columns.tolist()],
+        after_preview_rows=dataframe_to_preview_rows(result.df, limit=settings.preview_row_limit),
+    )
+
+
+@router.get("/{dataset_id}/auto-clean/export")
+def export_auto_clean(
+    dataset_id: str,
+    format: ExportFormat = Query(default="csv", description="File type to download."),
+    escape_formulas: bool = Query(default=True, description=_ESCAPE_HELP),
+    store: DatasetStore = Depends(get_dataset_store),
+) -> Response:
+    """Download the one-click cleaned file (all suggested fixes applied to the original)."""
+    session = store.get_session(dataset_id)
+    result = build_auto_clean(session)
+    stem = Path(session.filename).stem or "dataset"
+    return _file_response(result.df, session.filename, f"{stem}_cleaned", format, escape_formulas)
 
 
 @router.get("/{dataset_id}/recipe", response_model=CleaningRecipeResponse)

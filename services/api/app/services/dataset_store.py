@@ -40,6 +40,9 @@ class DatasetSession:
     original_df: pd.DataFrame
     snapshots: list[DatasetSnapshot] = field(default_factory=list)
     last_accessed: float = field(default_factory=monotonic)
+    # Result of applying every suggested fix to the original; the original never changes, so it is
+    # computed once per session (see app.services.auto_clean).
+    auto_clean_cache: object | None = None
 
     @property
     def current_snapshot(self) -> DatasetSnapshot:

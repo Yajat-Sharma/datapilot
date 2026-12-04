@@ -148,6 +148,20 @@ export interface CleaningDiffSummary {
   column_drift?: ColumnDriftMetric[];
 }
 
+export interface AutoCleanResponse {
+  dataset_id: string;
+  filename: string;
+  source_format: "csv" | "pdf";
+  quality_score_before: number;
+  quality_score_after: number;
+  quality_grade_after: string;
+  score_breakdown_after: QualityScoreBreakdown;
+  diff: CleaningDiffSummary;
+  fixes: string[];
+  after_columns: string[];
+  after_preview_rows: Record<string, CellValue>[];
+}
+
 export interface SnapshotMeta {
   version: number;
   label: string;

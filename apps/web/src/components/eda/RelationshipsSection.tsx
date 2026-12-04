@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { GitCompare, Info } from "lucide-react";
-import { ApiError, fetchDatasetGroupBy } from "@/lib/api";
+import { ApiError, fetchDatasetGroupBy, type EdaSource } from "@/lib/api";
 import type {
   CategoricalEdaSummary,
   GroupByResult,
@@ -12,7 +12,7 @@ import type {
 
 interface RelationshipsSectionProps {
   datasetId: string;
-  version: number;
+  version: EdaSource;
   numericColumns: NumericEdaSummary[];
   categoricalColumns: CategoricalEdaSummary[];
   relationships: RelationshipAnalysis;

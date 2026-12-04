@@ -19,6 +19,7 @@ interface InteractiveChartsSectionProps {
 }
 
 function isLikelyIdentifierNumeric(col: NumericEdaSummary): boolean {
+  if (col.is_identifier) return true;
   const lower = col.column.toLowerCase();
   const matchesIdName = /(^id$|_id$|^code$|_code$|^index$)/.test(lower);
   return matchesIdName && col.count > 10 && col.unique_count === col.count;
@@ -27,23 +28,23 @@ function isLikelyIdentifierNumeric(col: NumericEdaSummary): boolean {
 function describeNumericDistribution(col: NumericEdaSummary): string {
   const shape = col.distribution.shape;
   if (shape === "approximately_symmetric") {
-    return `Balanced spread around the typical value (${col.median ?? "—"}), meaning high and low values occur evenly.`;
+    return `Most values sit around ${col.median ?? "—"}, with about as many higher values as lower ones.`;
   }
   if (shape === "moderately_skewed" || shape === "highly_skewed") {
     const tail =
       col.distribution.direction === "right"
         ? "a few unusually high values pull the average above the middle"
         : "a few unusually low values pull the average below the middle";
-    return `Skewed distribution: most rows sit together while ${tail}.`;
+    return `Most values sit close together, but ${tail}.`;
   }
   return `Shows observed frequency ranges across ${col.count.toLocaleString()} valid values.`;
 }
 
 function describeCategoryDistribution(col: CategoricalEdaSummary): string {
   if (!col.mode) {
-    return `${col.unique_count} unique categories observed across ${col.count.toLocaleString()} non-missing entries.`;
+    return `${col.unique_count} different values across ${col.count.toLocaleString()} rows.`;
   }
-  return `'${col.mode}' is the most common value at ${col.mode_percentage}% (${col.mode_count.toLocaleString()} rows) across ${col.unique_count} distinct categories.`;
+  return `'${col.mode}' is the most common value at ${col.mode_percentage}% (${col.mode_count.toLocaleString()} rows) out of ${col.unique_count} different values.`;
 }
 
 function describeGroupComparison(groupBy: GroupByResult): string {
@@ -53,7 +54,7 @@ function describeGroupComparison(groupBy: GroupByResult): string {
   const sorted = [...groupBy.groups].sort((a, b) => (b.mean ?? -Infinity) - (a.mean ?? -Infinity));
   const highest = sorted[0];
   const lowest = sorted[sorted.length - 1];
-  return `'${highest.group_value}' averages ${highest.mean ?? "—"} compared to ${lowest.mean ?? "—"} for '${lowest.group_value}'. Observed difference only — does not prove causation.`;
+  return `'${highest.group_value}' averages ${highest.mean ?? "—"}, compared with ${lowest.mean ?? "—"} for '${lowest.group_value}'. This shows a difference, not its cause.`;
 }
 
 export function InteractiveChartsSection({
@@ -102,11 +103,10 @@ export function InteractiveChartsSection({
         className="rounded-3xl border border-black/8 bg-white p-6 shadow-[var(--shadow-card)] sm:p-8"
       >
         <h2 id="visualizations-heading" className="text-lg font-semibold text-[#1d1d1f]">
-          Smart Visualizations
+          Charts
         </h2>
         <p className="mt-2 text-sm text-[#6e6e73]">
-          No suitable charts were generated because the available columns are either constant,
-          unique identifiers, or have too few observations to plot meaningfully.
+          There isn&apos;t enough varied data in this file to draw a useful chart.
         </p>
       </section>
     );
@@ -120,17 +120,16 @@ export function InteractiveChartsSection({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="visualizations-heading" className="text-lg font-semibold text-[#1d1d1f]">
-            Smart Visualizations
+            Charts
           </h2>
           <p className="mt-1 text-sm text-[#6e6e73]">
-            Chart types selected automatically from verified column types—omitting constant or
-            identifier columns that produce misleading visuals.
+            Pick a column from each list to see it as a chart.
           </p>
         </div>
 
         {skippedAll.length > 0 && (
           <p className="rounded-full bg-[#f5f5f7] px-3 py-1 text-[11px] font-medium text-[#6e6e73]">
-            Skipped {skippedAll.length} ID/constant column(s): {skippedAll.slice(0, 3).join(", ")}
+            Not charted (IDs or same value everywhere): {skippedAll.slice(0, 3).join(", ")}
             {skippedAll.length > 3 ? "…" : ""}
           </p>
         )}
@@ -142,9 +141,9 @@ export function InteractiveChartsSection({
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-semibold text-[#1d1d1f]">
-                  Value Distribution (Histogram)
+                  How the numbers are spread
                 </h3>
-                <p className="text-[11px] text-[#6e6e73]">Row counts grouped across value ranges</p>
+                <p className="text-[11px] text-[#6e6e73]">How many rows fall in each range</p>
               </div>
               <select
                 aria-label="Select numeric column for distribution chart"
@@ -192,9 +191,9 @@ export function InteractiveChartsSection({
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-semibold text-[#1d1d1f]">
-                  Category Share (Frequency Bar Chart)
+                  Most common values
                 </h3>
-                <p className="text-[11px] text-[#6e6e73]">Top recurring categories by record count</p>
+                <p className="text-[11px] text-[#6e6e73]">How many rows have each value</p>
               </div>
               <select
                 aria-label="Select categorical column for frequency chart"
@@ -242,11 +241,9 @@ export function InteractiveChartsSection({
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-semibold text-[#1d1d1f]">
-                  Group Mean Comparison ({activeGroupBy.metric_column} by {activeGroupBy.group_column})
+                  Average {activeGroupBy.metric_column} by {activeGroupBy.group_column}
                 </h3>
-                <p className="text-[11px] text-[#6e6e73]">
-                  Compares average metric values across categories
-                </p>
+                <p className="text-[11px] text-[#6e6e73]">Compare groups side by side</p>
               </div>
               <select
                 aria-label="Select GroupBy comparison"
@@ -278,7 +275,7 @@ export function InteractiveChartsSection({
                       fontSize: "12px",
                     }}
                   />
-                  <Bar dataKey="mean" name="Mean" fill="#1d1d1f" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="mean" name="Average" fill="#1d1d1f" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

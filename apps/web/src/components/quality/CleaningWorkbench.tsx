@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, Eye, History, Play, Plus, RotateCcw, SlidersHorizontal, Trash2, Undo2 } from "lucide-react";
+import { AlertCircle, ChevronDown, Eye, History, Play, Plus, RotateCcw, SlidersHorizontal, Trash2, Undo2 } from "lucide-react";
 import type {
   CleaningOperation,
   CleaningOperationType,
@@ -27,26 +27,58 @@ interface CleaningWorkbenchProps {
   canApply: boolean;
   onUndo: () => void;
   onReset: () => void;
+  /** A problem with the last preview/apply/undo, shown inside this section rather than at the top. */
+  error?: string | null;
+  onDismissError?: () => void;
 }
+
+const isNumericDtype = (dtype: string) => /^(u?int|Int|UInt|float|Float)/.test(dtype);
+const isBoolDtype = (dtype: string) => /^bool/i.test(dtype);
+const isDateDtype = (dtype: string) => /^datetime/i.test(dtype);
+
+/** Only offer columns the chosen fix can actually work on, so a preview never fails on type. */
+export function columnsForOperation(op: CleaningOperationType, columns: ColumnProfile[]): ColumnProfile[] {
+  switch (op) {
+    case "fill_missing_numeric":
+      return columns.filter((c) => isNumericDtype(c.pandas_dtype) && !isBoolDtype(c.pandas_dtype));
+    case "fill_missing_categorical":
+      return columns.filter((c) => !isNumericDtype(c.pandas_dtype) && !isBoolDtype(c.pandas_dtype));
+    case "trim_whitespace":
+    case "standardize_text_case":
+      return columns.filter(
+        (c) =>
+          !isNumericDtype(c.pandas_dtype) && !isBoolDtype(c.pandas_dtype) && !isDateDtype(c.pandas_dtype)
+      );
+    default:
+      return columns;
+  }
+}
+
+const NO_COLUMNS_MESSAGE: Partial<Record<CleaningOperationType, string>> = {
+  fill_missing_numeric: "There are no number columns in this file to fill.",
+  fill_missing_categorical: "There are no text columns in this file to fill.",
+  trim_whitespace: "There are no text columns in this file to tidy.",
+  standardize_text_case: "There are no text columns in this file to tidy.",
+};
 
 function describeOperation(op: CleaningOperation): string {
   switch (op.operation_type) {
     case "remove_duplicates":
       return "Remove duplicate rows (keep first)";
     case "fill_missing_numeric":
-      return `Fill missing numeric (${op.strategy}) in ${op.columns.join(", ")}`;
+      return `Fill empty cells in ${op.columns.join(", ")} with the ${op.strategy}`;
     case "fill_missing_categorical":
       return op.strategy === "custom"
-        ? `Fill missing in ${op.columns.join(", ")} with "${op.custom_value}"`
-        : `Fill missing in ${op.columns.join(", ")} with mode`;
+        ? `Fill empty cells in ${op.columns.join(", ")} with "${op.custom_value}"`
+        : `Fill empty cells in ${op.columns.join(", ")} with the most common value`;
     case "remove_columns":
       return `Remove column(s): ${op.columns.join(", ")}`;
     case "convert_dtype":
       return `Convert ${op.columns[0]} to ${op.target_dtype}`;
     case "trim_whitespace":
       return op.columns.length > 0
-        ? `Trim whitespace in ${op.columns.join(", ")}`
-        : "Trim whitespace in all text columns";
+        ? `Remove extra spaces in ${op.columns.join(", ")}`
+        : "Remove extra spaces in all text columns";
     case "standardize_text_case":
       return op.case_style === "most_frequent" || !op.case_style
         ? `Merge case variants to the most common spelling in ${op.columns.join(", ")}`
@@ -69,6 +101,8 @@ export function CleaningWorkbench({
   canApply,
   onUndo,
   onReset,
+  error,
+  onDismissError,
 }: CleaningWorkbenchProps) {
   const [confirmReset, setConfirmReset] = useState<boolean>(false);
   const [opType, setOpType] = useState<CleaningOperationType>("remove_duplicates");
@@ -79,11 +113,20 @@ export function CleaningWorkbench({
   const [targetDtype, setTargetDtype] = useState<TargetDtype>("float");
   const [trimAllText, setTrimAllText] = useState<boolean>(true);
   const [caseStyle, setCaseStyle] = useState<TextCaseStyle>("most_frequent");
-  const [showBuilder, setShowBuilder] = useState<boolean>(false);
+  const [showBuilder, setShowBuilder] = useState<boolean>(true);
   const [showHistory, setShowHistory] = useState<boolean>(false);
 
-  const effectiveCol =
-    columns.some((c) => c.name === selectedColumn) ? selectedColumn : columns[0]?.name ?? "";
+  const isFill = opType === "fill_missing_numeric" || opType === "fill_missing_categorical";
+  // For fills, list columns that actually have empty cells first.
+  const eligibleColumns = isFill
+    ? [...columnsForOperation(opType, columns)].sort((a, b) => b.missing_count - a.missing_count)
+    : columnsForOperation(opType, columns);
+  const effectiveCol = eligibleColumns.some((c) => c.name === selectedColumn)
+    ? selectedColumn
+    : eligibleColumns[0]?.name ?? "";
+  const needsColumn =
+    opType !== "remove_duplicates" && !(opType === "trim_whitespace" && trimAllText);
+  const noColumns = needsColumn && eligibleColumns.length === 0;
 
   const handleAddClick = () => {
     if (opType === "remove_duplicates") {
@@ -143,7 +186,7 @@ export function CleaningWorkbench({
             Custom Cleaning &amp; Controls
           </h2>
           <p className="mt-0.5 text-xs text-[#6e6e73]">
-            Undo recent changes anytime, or open the rule builder for manual edits.
+            Pick only the fixes you want. Everything else in your file stays exactly as you uploaded it.
           </p>
         </div>
 
@@ -235,12 +278,12 @@ export function CleaningWorkbench({
             className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-sm text-[#1d1d1f]"
           >
             <option value="remove_duplicates">Remove duplicate rows</option>
-            <option value="fill_missing_numeric">Fill missing numeric</option>
-            <option value="fill_missing_categorical">Fill missing categorical</option>
-            <option value="trim_whitespace">Trim text whitespace</option>
-            <option value="standardize_text_case">Standardize text case</option>
-            <option value="convert_dtype">Convert column data type</option>
-            <option value="remove_columns">Remove selected column</option>
+            <option value="fill_missing_numeric">Fill empty number cells</option>
+            <option value="fill_missing_categorical">Fill empty text cells</option>
+            <option value="trim_whitespace">Remove extra spaces</option>
+            <option value="standardize_text_case">Fix mixed spelling / case</option>
+            <option value="convert_dtype">Change column type</option>
+            <option value="remove_columns">Delete a column</option>
           </select>
         </div>
 
@@ -256,12 +299,19 @@ export function CleaningWorkbench({
               onChange={(e) => setSelectedColumn(e.target.value)}
               className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-sm text-[#1d1d1f] disabled:opacity-50"
             >
-              {columns.map((col) => (
+              {eligibleColumns.map((col) => (
                 <option key={col.name} value={col.name}>
-                  {col.name} ({col.inferred_type})
+                  {col.name}
+                  {(opType === "fill_missing_numeric" || opType === "fill_missing_categorical") &&
+                  col.missing_count > 0
+                    ? ` (${col.missing_count} empty)`
+                    : ""}
                 </option>
               ))}
             </select>
+            {noColumns && (
+              <p className="mt-1.5 text-xs text-[#6e6e73]">{NO_COLUMNS_MESSAGE[opType]}</p>
+            )}
           </div>
         )}
 
@@ -375,7 +425,7 @@ export function CleaningWorkbench({
         <div className="flex items-end">
           <button
             type="button"
-            disabled={isBusy}
+            disabled={isBusy || noColumns}
             onClick={handleAddClick}
             className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#1d1d1f] px-4 py-2 text-sm font-medium text-white transition hover:bg-black disabled:opacity-50"
           >
@@ -450,6 +500,31 @@ export function CleaningWorkbench({
             <p id="apply-requires-preview" className="mt-2 text-xs text-[#6e6e73]">
               Preview these changes first. Apply unlocks once you&apos;ve seen their impact.
             </p>
+          )}
+        </div>
+      )}
+
+      {error && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-sm text-amber-900"
+        >
+          <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden="true" />
+          <div className="min-w-0 flex-1">
+            <p className="font-medium">That change couldn&apos;t be made</p>
+            <p className="mt-0.5 text-amber-800">{error}</p>
+            <p className="mt-1 text-xs text-amber-800">
+              Remove it from the list above and try a different fix or column.
+            </p>
+          </div>
+          {onDismissError && (
+            <button
+              type="button"
+              onClick={onDismissError}
+              className="shrink-0 rounded-full px-2.5 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100"
+            >
+              Dismiss
+            </button>
           )}
         </div>
       )}

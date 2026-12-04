@@ -3,14 +3,18 @@
 from collections import OrderedDict
 from threading import Lock
 
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, Query, Response
 from fastapi.concurrency import run_in_threadpool
 
 from app.core.config import Settings, get_settings
 from app.schemas.eda import EdaReportResponse, GroupByResult
 from app.services.ai_narrator import maybe_polish_summary_with_ai
+from app.services.auto_clean import build_auto_clean
 from app.services.dataset_store import DatasetSession, DatasetSnapshot, DatasetStore, get_dataset_store
 from app.services.eda import analyze_dataset_eda, compute_groupby_aggregation
+from app.services.word_report import build_insights_docx
 
 router = APIRouter(prefix="/api/datasets", tags=["eda"])
 
@@ -55,6 +59,35 @@ def _get_or_compute_eda(session: DatasetSession, snapshot: DatasetSnapshot) -> E
     return report
 
 
+def _get_or_compute_cleaned_eda(session: DatasetSession) -> EdaReportResponse:
+    """EDA for the one-click cleaned file (every suggested fix applied to the original)."""
+    cache_key = (session.dataset_id, -1, "auto-clean")
+    with _eda_cache_lock:
+        cached = _eda_cache.get(cache_key)
+        if cached is not None:
+            _eda_cache.move_to_end(cache_key)
+            return cached
+
+    result = build_auto_clean(session)
+    report = analyze_dataset_eda(
+        df=result.df,
+        dataset_id=session.dataset_id,
+        filename=session.filename,
+        version=0,
+        version_label="Cleaned file",
+        available_versions=session.history_metadata(),
+    )
+    report = report.model_copy(
+        update={"overview": report.overview.model_copy(update={"is_cleaned_file": True})}
+    )
+    with _eda_cache_lock:
+        _eda_cache[cache_key] = report
+        _eda_cache.move_to_end(cache_key)
+        while len(_eda_cache) > _EDA_CACHE_MAX:
+            _eda_cache.popitem(last=False)
+    return report
+
+
 @router.get("/{dataset_id}/eda", response_model=EdaReportResponse)
 async def get_dataset_eda(
     dataset_id: str,
@@ -64,18 +97,57 @@ async def get_dataset_eda(
         ge=0,
         description="Optional snapshot version to analyze; defaults to the currently active version.",
     ),
+    cleaned: bool = Query(
+        default=False,
+        description="Analyze the one-click cleaned file (all suggested fixes applied). Ignores version.",
+    ),
     settings: Settings = Depends(get_settings),
     store: DatasetStore = Depends(get_dataset_store),
 ) -> EdaReportResponse:
     """Compute descriptive stats, executive summary, correlations, and relationships."""
-    session, snapshot = store.get_snapshot(dataset_id, version=version)
-    report = await run_in_threadpool(_get_or_compute_eda, session, snapshot)
+    if cleaned:
+        session = store.get_session(dataset_id)
+        report = await run_in_threadpool(_get_or_compute_cleaned_eda, session)
+    else:
+        session, snapshot = store.get_snapshot(dataset_id, version=version)
+        report = await run_in_threadpool(_get_or_compute_eda, session, snapshot)
     polished_summary = await maybe_polish_summary_with_ai(report.executive_summary, settings)
 
     # Customer analytics must never sit in shared caches, and snapshots change on every apply/undo.
     response.headers["Cache-Control"] = "private, no-store"
 
     return report.model_copy(update={"executive_summary": polished_summary})
+
+
+@router.get("/{dataset_id}/eda/report.docx")
+async def download_insights_word_report(
+    dataset_id: str,
+    version: int | None = Query(default=None, ge=0, description="Stored version to describe."),
+    cleaned: bool = Query(default=False, description="Describe the one-click cleaned file."),
+    settings: Settings = Depends(get_settings),
+    store: DatasetStore = Depends(get_dataset_store),
+) -> Response:
+    """Download the Explore Insights summary as a Word document."""
+    if cleaned:
+        session = store.get_session(dataset_id)
+        report = await run_in_threadpool(_get_or_compute_cleaned_eda, session)
+    else:
+        session, snapshot = store.get_snapshot(dataset_id, version=version)
+        report = await run_in_threadpool(_get_or_compute_eda, session, snapshot)
+    polished = await maybe_polish_summary_with_ai(report.executive_summary, settings)
+    report = report.model_copy(update={"executive_summary": polished})
+
+    content = await run_in_threadpool(build_insights_docx, report)
+    stem = Path(session.filename).stem or "dataset"
+    safe_stem = "".join(ch if ch.isalnum() or ch in "-_ " else "_" for ch in stem).strip() or "dataset"
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_stem}_insights.docx"',
+            "Cache-Control": "private, no-store",
+        },
+    )
 
 
 @router.get("/{dataset_id}/eda/groupby", response_model=GroupByResult)
@@ -88,12 +160,17 @@ def get_dataset_groupby(
         ge=0,
         description="Optional snapshot version to analyze; defaults to the currently active version.",
     ),
+    cleaned: bool = Query(default=False, description="Use the one-click cleaned file."),
     store: DatasetStore = Depends(get_dataset_store),
 ) -> GroupByResult:
     """Compute a GroupBy aggregation for a chosen categorical column and numeric metric."""
-    _session, snapshot = store.get_snapshot(dataset_id, version=version)
+    if cleaned:
+        df = build_auto_clean(store.get_session(dataset_id)).df
+    else:
+        _session, snapshot = store.get_snapshot(dataset_id, version=version)
+        df = snapshot.df
     return compute_groupby_aggregation(
-        df=snapshot.df,
+        df=df,
         group_column=group_by,
         metric_column=metric,
     )

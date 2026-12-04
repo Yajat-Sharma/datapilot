@@ -32,6 +32,8 @@ export interface OutlierAnalysis {
 
 export interface NumericEdaSummary {
   column: string;
+  /** Number column that labels rows (Order ID, Zip) rather than measuring something. */
+  is_identifier?: boolean;
   count: number;
   missing_count: number;
   missing_percentage: number;
@@ -144,6 +146,7 @@ export interface EdaOverview {
   missing_percentage: number;
   duplicate_row_count: number;
   available_versions: SnapshotMeta[];
+  is_cleaned_file?: boolean;
   warnings: string[];
 }
 

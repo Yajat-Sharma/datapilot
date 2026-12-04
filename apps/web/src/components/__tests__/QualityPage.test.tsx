@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import QualityPage from "@/app/quality/page";
 
@@ -114,190 +114,186 @@ const MOCK_STATE = {
   ],
 };
 
-describe("Data Quality Page (Phase 2)", () => {
+const HEALTH = { status: "ok", service: "DataPilot API", version: "0.1.0", max_upload_mb: 10 };
+
+const DUP_DIFF = {
+  rows_before: 5,
+  rows_after: 4,
+  rows_removed: 1,
+  columns_before: 2,
+  columns_after: 2,
+  columns_removed: 0,
+  cells_changed: 0,
+  total_affected_cells: 2,
+  missing_cells_before: 1,
+  missing_cells_after: 1,
+  duplicate_rows_before: 1,
+  duplicate_rows_after: 0,
+  quality_score_before: 86.0,
+  quality_score_after: 91.0,
+  quality_score_delta: 5.0,
+  operations_applied: [
+    {
+      operation_type: "remove_duplicates",
+      description: "Removed 1 duplicate row(s)",
+      cells_changed: 0,
+      rows_removed: 1,
+      columns_removed: 0,
+    },
+  ],
+};
+
+const AUTO_CLEAN = {
+  dataset_id: "ds-test-123",
+  filename: "sales.csv",
+  source_format: "csv",
+  quality_score_before: 61.4,
+  quality_score_after: 96.2,
+  quality_grade_after: "Excellent",
+  score_breakdown_after: {
+    completeness_score: 40,
+    uniqueness_score: 25,
+    outlier_score: 16.2,
+    formatting_score: 15,
+    formula_summary: "",
+  },
+  diff: {
+    ...DUP_DIFF,
+    cells_changed: 3,
+    missing_cells_after: 0,
+    quality_score_before: 61.4,
+    quality_score_after: 96.2,
+  },
+  fixes: ["Removed 1 duplicate row(s)", "Filled 1 missing cell(s) in revenue using median"],
+  after_columns: ["region", "revenue"],
+  after_preview_rows: [
+    { region: "West", revenue: 100 },
+    { region: "East", revenue: 125 },
+  ],
+};
+
+const APPLIED = {
+  dataset_id: "ds-test-123",
+  filename: "sales.csv",
+  is_preview: false,
+  current_version: 1,
+  can_undo: true,
+  diff: DUP_DIFF,
+  before_columns: ["region", "revenue"],
+  before_preview_rows: MOCK_STATE.preview_rows,
+  after_columns: ["region", "revenue"],
+  after_preview_rows: MOCK_STATE.preview_rows.slice(1),
+  after_profile: { ...MOCK_STATE.profile, version: 1, row_count: 4, quality_score: 91.0 },
+  history: [
+    ...MOCK_STATE.history,
+    {
+      version: 1,
+      label: "Removed 1 duplicate row(s)",
+      created_at: "2026-11-28T10:01:00Z",
+      row_count: 4,
+      column_count: 2,
+      quality_score: 91.0,
+    },
+  ],
+};
+
+function mockApi(overrides: { state?: object; autoClean?: object } = {}) {
+  const state = overrides.state ?? MOCK_STATE;
+  const autoClean = overrides.autoClean ?? AUTO_CLEAN;
+  const undone = {
+    ...APPLIED,
+    current_version: 0,
+    can_undo: false,
+    after_profile: MOCK_STATE.profile,
+    history: MOCK_STATE.history,
+  };
+  return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = typeof input === "string" ? input : input instanceof Request ? input.url : String(input);
+    const json = (body: object) => new Response(JSON.stringify(body), { status: 200 });
+    if (url.includes("/health")) return json(HEALTH);
+    if (url.includes("/auto-clean")) return json(autoClean);
+    if (url.includes("/clean/preview")) return json({ ...APPLIED, is_preview: true, current_version: 0 });
+    if (url.includes("/clean/apply")) return json(APPLIED);
+    if (url.includes("/undo") || url.includes("/reset")) return json(undone);
+    return json(state);
+  });
+}
+
+describe("Clean My Data page", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
   });
 
-  it("renders quality score, missing/duplicate metrics, recommendations, and preview comparison", async () => {
-    const previewResponse = {
-      dataset_id: "ds-test-123",
-      filename: "sales.csv",
-      is_preview: true,
-      current_version: 0,
-      can_undo: false,
-      diff: {
-        rows_before: 5,
-        rows_after: 4,
-        rows_removed: 1,
-        columns_before: 2,
-        columns_after: 2,
-        columns_removed: 0,
-        cells_changed: 0,
-        total_affected_cells: 2,
-        missing_cells_before: 1,
-        missing_cells_after: 1,
-        duplicate_rows_before: 1,
-        duplicate_rows_after: 0,
-        quality_score_before: 86.0,
-        quality_score_after: 91.0,
-        quality_score_delta: 5.0,
-        operations_applied: [
-          {
-            operation_type: "remove_duplicates",
-            description: "Removed 1 duplicate row(s)",
-            cells_changed: 0,
-            rows_removed: 1,
-            columns_removed: 0,
-          },
-        ],
-      },
-      before_columns: ["region", "revenue"],
-      before_preview_rows: MOCK_STATE.preview_rows,
-      after_columns: ["region", "revenue"],
-      after_preview_rows: MOCK_STATE.preview_rows.slice(1),
-      after_profile: { ...MOCK_STATE.profile, row_count: 4, quality_score: 91.0 },
-      history: MOCK_STATE.history,
-    };
-
-    vi.spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({ status: "ok", service: "DataPilot API", version: "0.1.0", max_upload_mb: 10 }),
-          { status: 200 }
-        )
-      )
-      .mockResolvedValueOnce(new Response(JSON.stringify(MOCK_STATE), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify(previewResponse), { status: 200 }));
-
+  it("leads with the cleaned file download, then a simple health score", async () => {
+    mockApi();
     render(<QualityPage />);
 
-    expect(await screen.findByText(/Overall Health & Score Breakdown/i)).toBeInTheDocument();
-    expect(screen.getByText("86")).toBeInTheDocument();
-    expect(screen.getByText(/Remove 1 duplicate row\(s\)/i)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Download Cleaned CSV/i })).toHaveAttribute(
+    const download = await screen.findByRole("link", { name: /Download cleaned CSV/i });
+    expect(download).toHaveAttribute(
       "href",
-      expect.stringContaining("/api/datasets/ds-test-123/export?version=0")
+      expect.stringContaining("/api/datasets/ds-test-123/auto-clean/export")
     );
+    expect(screen.getByText(/Removed 1 repeated row · Filled 1 empty cell · Tidied 2 values/i)).toBeInTheDocument();
+    expect(screen.getByText("96")).toBeInTheDocument();
+    expect(screen.getByText(/Up from 61 before cleaning/i)).toBeInTheDocument();
+    expect(screen.getByText(/ready to use for reports/i)).toBeInTheDocument();
+    expect(screen.getByText("No empty cells")).toBeInTheDocument();
+    expect(screen.getByText(/A few numbers are much higher or lower/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /Queue Fix/i }));
-    expect(screen.getByText(/Queued Operations \(1\)/i)).toBeInTheDocument();
+    // The download comes before the score on the page.
+    const score = screen.getByRole("heading", { name: /Overall health score/i });
+    expect(download.compareDocumentPosition(score) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /Preview Changes/i }));
+    // The old detail panels are gone.
+    expect(screen.queryByText(/Quick Fixes/i)).not.toBeInTheDocument();
+    const main = screen.getByRole("main");
+    expect(within(main).queryByRole("link", { name: /Quality Checks/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Score Breakdown/i)).not.toBeInTheDocument();
 
-    await waitFor(() => {
-      expect(screen.getByText(/Dry-Run Preview: Before vs After/i)).toBeInTheDocument();
-    });
-    expect(screen.getByText(/\(\+5\)/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Preview$/i }));
+    expect(screen.getByText(/Filled 1 missing cell\(s\) in revenue using median/i)).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "revenue" })).toBeInTheDocument();
   });
 
-  it("applies cleaning changes and enables undo back to the previous snapshot", async () => {
-    const appliedResponse = {
-      dataset_id: "ds-test-123",
-      filename: "sales.csv",
-      is_preview: false,
-      current_version: 1,
-      can_undo: true,
-      diff: {
-        rows_before: 5,
-        rows_after: 4,
-        rows_removed: 1,
-        columns_before: 2,
-        columns_after: 2,
-        columns_removed: 0,
-        cells_changed: 0,
-        total_affected_cells: 2,
-        missing_cells_before: 1,
-        missing_cells_after: 1,
-        duplicate_rows_before: 1,
-        duplicate_rows_after: 0,
-        quality_score_before: 86.0,
-        quality_score_after: 91.0,
-        quality_score_delta: 5.0,
-        operations_applied: [
-          {
-            operation_type: "remove_duplicates",
-            description: "Removed 1 duplicate row(s)",
-            cells_changed: 0,
-            rows_removed: 1,
-            columns_removed: 0,
-          },
-        ],
-      },
-      before_columns: ["region", "revenue"],
-      before_preview_rows: MOCK_STATE.preview_rows,
-      after_columns: ["region", "revenue"],
-      after_preview_rows: MOCK_STATE.preview_rows.slice(1),
-      after_profile: { ...MOCK_STATE.profile, version: 1, row_count: 4, quality_score: 91.0 },
-      history: [
-        ...MOCK_STATE.history,
-        {
-          version: 1,
-          label: "Removed 1 duplicate row(s)",
-          created_at: "2026-11-28T10:01:00Z",
-          row_count: 4,
-          column_count: 2,
-          quality_score: 91.0,
-        },
-      ],
-    };
-
-    const undoResponse = {
-      ...appliedResponse,
-      current_version: 0,
-      can_undo: false,
-      after_profile: MOCK_STATE.profile,
-      history: MOCK_STATE.history,
-    };
-
-    const recipeResponse = {
-      dataset_id: "ds-test-123",
-      filename: "sales.csv",
-      current_version: 1,
-      operations: [{ operation_type: "remove_duplicates", columns: [] }],
-      python_script: "import pandas as pd\ndf = pd.read_csv('sales.csv')\ndf = df.drop_duplicates()\n",
-      summary: "1 cleaning step across 1 applied snapshot.",
-    };
-
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-      const url = typeof input === "string" ? input : input instanceof Request ? input.url : String(input);
-      if (url.includes("/health")) {
-        return new Response(
-          JSON.stringify({ status: "ok", service: "DataPilot API", version: "0.1.0", max_upload_mb: 10 }),
-          { status: 200 }
-        );
-      }
-      if (url.includes("/clean/preview")) {
-        return new Response(
-          JSON.stringify({ ...appliedResponse, is_preview: true, current_version: 0 }),
-          { status: 200 }
-        );
-      }
-      if (url.includes("/clean/apply")) {
-        return new Response(JSON.stringify(appliedResponse), { status: 200 });
-      }
-      if (url.includes("/undo")) {
-        return new Response(JSON.stringify(undoResponse), { status: 200 });
-      }
-      if (url.includes("/recipe")) {
-        return new Response(JSON.stringify(recipeResponse), { status: 200 });
-      }
-      return new Response(JSON.stringify(MOCK_STATE), { status: 200 });
+  it("offers a cleaned PDF when the upload was a PDF", async () => {
+    mockApi({
+      state: { ...MOCK_STATE, filename: "report.pdf" },
+      autoClean: { ...AUTO_CLEAN, filename: "report.pdf", source_format: "pdf" },
     });
-
     render(<QualityPage />);
 
-    expect(await screen.findByText(/Overall Health & Score Breakdown/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Queue Fix/i }));
+    expect(await screen.findByRole("link", { name: /Download cleaned PDF/i })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/auto-clean/export?format=pdf")
+    );
+  });
+
+  it("applies only the chosen custom fix and shows the custom cleaned file below", async () => {
+    mockApi();
+    render(<QualityPage />);
+
+    await screen.findByRole("link", { name: /Download cleaned CSV/i });
+    expect(screen.queryByText(/Custom cleaned file/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Add Operation/i }));
+    expect(screen.getByText(/Queued Operations \(1\)/i)).toBeInTheDocument();
     // Nothing can be committed until the exact queue has been previewed.
     expect(screen.getByRole("button", { name: /Apply Cleaning/i })).toBeDisabled();
+
     fireEvent.click(screen.getByRole("button", { name: /Preview Changes/i }));
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: /Apply Cleaning/i })).toBeEnabled()
-    );
+    expect(await screen.findByText(/Dry-Run Preview: Before vs After/i)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: /Apply Cleaning/i })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: /Apply Cleaning/i }));
 
-    expect(await screen.findByText(/Applied Snapshot \(v1\)/i)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /Custom cleaned file/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Download custom CSV/i })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/api/datasets/ds-test-123/export?version=1")
+    );
+    const customCard = screen.getByRole("heading", { name: /Custom cleaned file/i }).closest("section");
+    expect(customCard).toHaveTextContent(/What changed: Removed 1 duplicate row\(s\)/);
+    // The one-click file stays the same download.
+    expect(screen.getByRole("link", { name: /Download cleaned CSV/i })).toBeInTheDocument();
 
     // Reset is destructive, so it asks first and can be backed out of.
     fireEvent.click(screen.getByRole("button", { name: /Reset to Original/i }));
@@ -305,154 +301,44 @@ describe("Data Quality Page (Phase 2)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Keep versions/i }));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
 
-    const undoBtn = screen.getByRole("button", { name: /^Undo$/i });
-    expect(undoBtn).toBeEnabled();
-
-    fireEvent.click(undoBtn);
-    expect(await screen.findByText(/Applied Snapshot \(v0\)/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Undo$/i }));
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: /Custom cleaned file/i })).not.toBeInTheDocument()
+    );
     expect(screen.getByRole("button", { name: /^Undo$/i })).toBeDisabled();
   });
 
-  it("displays flagged rows, statistical distortion guard, and reproducible recipe export/replay", async () => {
-    window.localStorage.removeItem("datapilot_cleaning_recipes_v1");
-
-    const stateWithFlags = {
-      ...MOCK_STATE,
-      profile: {
-        ...MOCK_STATE.profile,
-        flagged_rows: [
-          {
-            row_number: 5,
-            column: "revenue",
-            value: "99999",
-            reason: "IQR statistical outlier",
-            row_preview: { region: "North", revenue: 99999 },
-          },
-        ],
-      },
-    };
-
-    const appliedWithDrift = {
-      dataset_id: "ds-test-123",
-      filename: "sales.csv",
-      is_preview: false,
-      current_version: 1,
-      can_undo: true,
-      diff: {
-        rows_before: 5,
-        rows_after: 5,
-        rows_removed: 0,
-        columns_before: 2,
-        columns_after: 2,
-        columns_removed: 0,
-        cells_changed: 1,
-        total_affected_cells: 1,
-        missing_cells_before: 1,
-        missing_cells_after: 0,
-        duplicate_rows_before: 0,
-        duplicate_rows_after: 0,
-        quality_score_before: 86.0,
-        quality_score_after: 95.0,
-        quality_score_delta: 9.0,
-        operations_applied: [
-          {
-            operation_type: "fill_missing_numeric",
-            description: "Filled 1 missing cell(s) in revenue using mean",
-            cells_changed: 1,
-            rows_removed: 0,
-            columns_removed: 0,
-          },
-        ],
-        column_drift: [
-          {
-            column: "revenue",
-            mean_before: 100.0,
-            mean_after: 122.0,
-            mean_shift_pct: 22.0,
-            median_before: 100.0,
-            median_after: 100.0,
-            std_shift_pct: -8.5,
-            distortion_level: "high",
-          },
-        ],
-      },
-      before_columns: ["region", "revenue"],
-      before_preview_rows: MOCK_STATE.preview_rows,
-      after_columns: ["region", "revenue"],
-      after_preview_rows: MOCK_STATE.preview_rows,
-      after_profile: { ...stateWithFlags.profile, version: 1, quality_score: 95.0 },
-      history: [
-        ...MOCK_STATE.history,
-        {
-          version: 1,
-          label: "Filled missing revenue",
-          created_at: "2026-11-28T10:02:00Z",
-          row_count: 5,
-          column_count: 2,
-          quality_score: 95.0,
-        },
-      ],
-    };
-
-    const recipePayload = {
-      dataset_id: "ds-test-123",
-      filename: "sales.csv",
-      current_version: 1,
-      operations: [
-        { operation_type: "fill_missing_numeric", columns: ["revenue"], strategy: "mean" },
-      ],
-      python_script: "import pandas as pd\ndf = pd.read_csv('sales.csv')\ndf['revenue'] = df['revenue'].fillna(df['revenue'].mean())\n",
-      summary: "1 cleaning step across 1 applied snapshot.",
-    };
-
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-      const url = typeof input === "string" ? input : input instanceof Request ? input.url : String(input);
-      if (url.includes("/health")) {
-        return new Response(
-          JSON.stringify({ status: "ok", service: "DataPilot API", version: "0.1.0", max_upload_mb: 10 }),
-          { status: 200 }
-        );
-      }
-      if (url.includes("/clean/preview")) {
-        return new Response(
-          JSON.stringify({ ...appliedWithDrift, is_preview: true, current_version: 0 }),
-          { status: 200 }
-        );
-      }
-      if (url.includes("/clean/apply")) {
-        return new Response(JSON.stringify(appliedWithDrift), { status: 200 });
-      }
-      if (url.includes("/recipe")) {
-        return new Response(JSON.stringify(recipePayload), { status: 200 });
-      }
-      return new Response(JSON.stringify(stateWithFlags), { status: 200 });
-    });
-
+  it("only offers columns that fit the chosen fix and shows errors inside the custom section", async () => {
+    const spy = mockApi();
     render(<QualityPage />);
+    await screen.findByRole("link", { name: /Download cleaned CSV/i });
 
-    expect(await screen.findByText(/Unusual & Repeated Rows/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /View 1 Unusual Rows/i }));
-    expect(screen.getByText(/Row 5/i)).toBeInTheDocument();
-    expect(screen.getByText(/Much higher or lower than most other entries in this column/i)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Operation"), { target: { value: "fill_missing_numeric" } });
+    const columnSelect = screen.getByLabelText("Target Column");
+    const options = within(columnSelect).getAllByRole("option").map((o) => o.textContent);
+    expect(options).toEqual(["revenue (1 empty)"]);
 
-    fireEvent.click(screen.getByRole("button", { name: /Queue Fix/i }));
+    fireEvent.change(screen.getByLabelText("Operation"), { target: { value: "trim_whitespace" } });
+    fireEvent.click(screen.getByLabelText(/Apply to all text columns/i));
+    expect(within(screen.getByLabelText("Target Column")).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "region",
+    ]);
+
+    spy.mockImplementation(async (input) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.includes("/clean/preview")) {
+        return new Response(JSON.stringify({ detail: "Something went wrong with that column." }), {
+          status: 422,
+        });
+      }
+      return new Response(JSON.stringify(MOCK_STATE), { status: 200 });
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Add Operation/i }));
     fireEvent.click(screen.getByRole("button", { name: /Preview Changes/i }));
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: /Apply Cleaning/i })).toBeEnabled()
-    );
-    fireEvent.click(screen.getByRole("button", { name: /Apply Cleaning/i }));
 
-    expect(await screen.findByText(/Statistical Distortion Guard/i)).toBeInTheDocument();
-    expect(screen.getByText(/high drift/i)).toBeInTheDocument();
-
-    expect(await screen.findByRole("button", { name: /Export Python \(\.py\)/i })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /View Script/i }));
-    expect(screen.getByText(/import pandas as pd/i)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /Save Recipe for Future Files/i }));
-    expect(await screen.findByText(/Saved Recipes \(1\)/i)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /Queue Recipe/i }));
-    expect(screen.getByText(/Queued Operations \(1\)/i)).toBeInTheDocument();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/That change couldn.t be made/);
+    const workbench = screen.getByRole("heading", { name: /Custom Cleaning/i }).closest("section");
+    expect(workbench).toContainElement(alert);
   });
 });
