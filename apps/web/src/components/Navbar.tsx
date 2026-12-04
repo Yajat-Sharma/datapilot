@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Layers, Menu } from "lucide-react";
+import { Check, ChevronRight, Layers, Menu, Plus } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { AccountNav } from "@/components/account/AccountNav";
 
@@ -25,58 +25,40 @@ export function Navbar({
   const pathname = usePathname() || "/";
   const headerRef = useRef<HTMLElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<HTMLUListElement>(null);
+  const menuRef = useRef<HTMLOListElement>(null);
   const [isWide, setIsWide] = useState(false);
 
-  const workspaceHref = activeDatasetId
-    ? `/workspace?datasetId=${encodeURIComponent(activeDatasetId)}`
-    : "/workspace";
-  const qualityHref = activeDatasetId
-    ? `/quality?datasetId=${encodeURIComponent(activeDatasetId)}`
-    : "/quality";
-  const checksHref = activeDatasetId
-    ? `/checks?datasetId=${encodeURIComponent(activeDatasetId)}`
-    : "/checks";
-  const edaHref = activeDatasetId
-    ? `/eda?datasetId=${encodeURIComponent(activeDatasetId)}`
-    : "/eda";
-  const dashboardHref = activeDatasetId
-    ? `/dashboard?datasetId=${encodeURIComponent(activeDatasetId)}`
-    : "/dashboard";
+  const withDataset = (path: string) =>
+    activeDatasetId ? `${path}?datasetId=${encodeURIComponent(activeDatasetId)}` : path;
 
-  const navLinks = [
-    { id: "upload", href: "/", label: "New File", match: (p: string) => p === "/" },
+  // The app is one journey: pick a file, clean it, read the insights, then see the dashboard.
+  const steps = [
     {
-      id: "workspace",
-      href: workspaceHref,
-      label: "Actions",
-      match: (p: string) => p.startsWith("/workspace"),
+      id: "file",
+      href: activeDatasetId ? withDataset("/workspace") : "/",
+      label: "Your file",
+      match: (p: string) => p === "/" || p.startsWith("/workspace"),
     },
     {
-      id: "quality",
-      href: qualityHref,
-      label: "Clean Data",
-      match: (p: string) => p.startsWith("/quality"),
+      id: "clean",
+      href: withDataset("/quality"),
+      label: "Clean",
+      match: (p: string) => p.startsWith("/quality") || p.startsWith("/checks"),
     },
     {
-      id: "checks",
-      href: checksHref,
-      label: "Quality Checks",
-      match: (p: string) => p.startsWith("/checks"),
-    },
-    {
-      id: "eda",
-      href: edaHref,
-      label: "Explore Insights",
+      id: "insights",
+      href: withDataset("/eda"),
+      label: "Insights",
       match: (p: string) => p.startsWith("/eda"),
     },
     {
       id: "dashboard",
-      href: dashboardHref,
-      label: "Visual Dashboard",
+      href: withDataset("/dashboard"),
+      label: "Dashboard",
       match: (p: string) => p.startsWith("/dashboard"),
     },
   ];
+  const currentStep = steps.findIndex((step) => step.match(pathname));
 
   useEffect(() => {
     if (typeof HTMLElement !== "undefined" && !Object.hasOwn(HTMLElement.prototype, "popover")) {
@@ -178,73 +160,85 @@ export function Navbar({
           <span>DataPilot</span>
         </Link>
 
-        <div className="flex items-center gap-3">
-          <AccountNav />
-          {variant === "minimal" ? (
+        {variant === "minimal" ? (
+          <div className="flex items-center gap-3">
+            <AccountNav />
             <ThemeToggle />
-          ) : (
-            <>
-              <ThemeToggle />
-              <span
-                className="hidden items-center gap-1.5 rounded-full border border-black/8 bg-white px-2.5 py-1 text-xs font-medium text-[#6e6e73] sm:inline-flex"
-                aria-label={`Backend API status: ${apiHealth}`}
+          </div>
+        ) : (
+          <>
+            <nav className="site-nav" aria-label="Steps">
+              <button
+                className="menu-button"
+                type="button"
+                popoverTarget="site-menu"
+                popoverTargetAction="toggle"
+                aria-controls="site-menu"
               >
-                <span
-                  aria-hidden="true"
-                  className={`size-2 rounded-full ${
-                    apiHealth === "online"
-                      ? "bg-emerald-500"
-                      : apiHealth === "offline"
-                      ? "bg-rose-500"
-                      : "bg-amber-400"
-                  }`}
-                />
+                <Menu className="size-4" aria-hidden="true" />
                 <span>
-                  {apiHealth === "online"
-                    ? "Session Active"
-                    : apiHealth === "offline"
-                    ? "API Offline"
-                    : "Connecting"}
+                  {currentStep >= 0 ? `Step ${currentStep + 1}/${steps.length}` : "Steps"}
                 </span>
-              </span>
+              </button>
 
-              <nav className="site-nav" aria-label="Primary">
-                <button
-                  className="menu-button"
-                  type="button"
-                  popoverTarget="site-menu"
-                  popoverTargetAction="toggle"
-                  aria-controls="site-menu"
-                >
-                  <Menu className="size-4" aria-hidden="true" />
-                  <span>Menu</span>
-                </button>
+              <ol
+                ref={menuRef}
+                id="site-menu"
+                className="site-menu step-menu"
+                {...({ popover: "auto" } as Record<string, string>)}
+              >
+                {steps.map((step, idx) => {
+                  const isCurrent = idx === currentStep;
+                  const isBefore = currentStep >= 0 && idx < currentStep;
+                  return (
+                    <li key={step.id} className="step-item">
+                      {idx > 0 && (
+                        <ChevronRight className="step-sep size-3.5 text-[#c7c7cc]" aria-hidden="true" />
+                      )}
+                      <Link
+                        href={step.href}
+                        aria-current={isCurrent ? "step" : undefined}
+                        onClick={handleLinkClick}
+                        className="step-link"
+                        data-state={isCurrent ? "current" : isBefore ? "before" : "after"}
+                      >
+                        <span className="step-dot" aria-hidden="true">
+                          {isBefore ? <Check className="size-3" strokeWidth={3} /> : idx + 1}
+                        </span>
+                        <span>{step.label}</span>
+                        <span className="visually-hidden">
+                          {`, step ${idx + 1} of ${steps.length}`}
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ol>
+            </nav>
 
-                <ul
-                  ref={menuRef}
-                  id="site-menu"
-                  className="site-menu"
-                  {...({ popover: "auto" } as Record<string, string>)}
+            <div className="header-actions flex items-center gap-1.5 sm:gap-2">
+              {apiHealth === "offline" && (
+                <span
+                  role="status"
+                  className="hidden items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 sm:inline-flex"
                 >
-                  {navLinks.map((item) => {
-                    const isCurrent = item.match(pathname);
-                    return (
-                      <li key={item.id}>
-                        <Link
-                          href={item.href}
-                          aria-current={isCurrent ? "page" : undefined}
-                          onClick={handleLinkClick}
-                        >
-                          {item.label}
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </nav>
-            </>
-          )}
-        </div>
+                  <span aria-hidden="true" className="size-2 rounded-full bg-rose-500" />
+                  Can&apos;t reach DataPilot
+                </span>
+              )}
+              <Link
+                href="/"
+                aria-label="New file"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-black/10 bg-white px-3 text-sm font-medium text-[#1d1d1f] no-underline shadow-2xs transition hover:border-black/20 sm:px-3.5"
+              >
+                <Plus className="size-4" aria-hidden="true" />
+                <span className="hidden sm:inline">New file</span>
+              </Link>
+              <ThemeToggle showLabel={false} />
+              <AccountNav />
+            </div>
+          </>
+        )}
       </div>
     </header>
   );

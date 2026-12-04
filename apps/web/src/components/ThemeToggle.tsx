@@ -22,7 +22,7 @@ function syncMeta(scheme: "light" | "dark" | null) {
   });
 }
 
-export function ThemeToggle() {
+export function ThemeToggle({ showLabel = true }: { showLabel?: boolean } = {}) {
   useEffect(() => {
     syncMeta(getStoredScheme());
 
@@ -66,7 +66,7 @@ export function ThemeToggle() {
             <Sun className="size-3.5" aria-hidden="true" />
           </span>
         </span>
-        <span className="hidden sm:inline">Light</span>
+        {showLabel && <span className="hidden sm:inline">Light</span>}
         <span className="visually-hidden">Switch to dark theme</span>
       </span>
 
@@ -76,7 +76,7 @@ export function ThemeToggle() {
             <Moon className="size-3.5" aria-hidden="true" />
           </span>
         </span>
-        <span className="hidden sm:inline">Dark</span>
+        {showLabel && <span className="hidden sm:inline">Dark</span>}
         <span className="visually-hidden">Switch to light theme</span>
       </span>
     </button>

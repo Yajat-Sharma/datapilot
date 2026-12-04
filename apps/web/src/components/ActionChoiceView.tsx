@@ -9,6 +9,7 @@ import {
   Compass,
   FileSpreadsheet,
   FileText,
+  ShieldCheck,
   SlidersHorizontal,
 } from "lucide-react";
 import { UploadResultView } from "@/components/UploadResultView";
@@ -268,6 +269,17 @@ export function ActionChoiceView({ datasetState, pdfOnlyResult }: ActionChoiceVi
       </div>
 
       <SaveMonthlyCheckCard datasetState={datasetState} />
+
+      <p className="text-center text-xs text-[#6e6e73]">
+        <Link
+          href={`/checks?datasetId=${encodeURIComponent(datasetState.dataset_id)}`}
+          className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-medium text-[#424245] transition hover:bg-black/[0.04] hover:text-[#1d1d1f]"
+        >
+          <ShieldCheck className="size-3.5" aria-hidden="true" />
+          <span>Advanced: set up rules this file must always pass</span>
+          <ArrowRight className="size-3" aria-hidden="true" />
+        </Link>
+      </p>
 
       {showPreview && (
         <UploadResultView
