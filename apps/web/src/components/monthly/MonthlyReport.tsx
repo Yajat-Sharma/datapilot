@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Check, Download, Minus } from "lucide-react";
+import { Check, Minus } from "lucide-react";
+import { DownloadButton } from "@/components/ui/DownloadButton";
 import { getExportCsvUrl } from "@/lib/api";
 import type { MonthlyCheckReport } from "@/types/monthly";
 import { LevelIcon, StatusIcon, StatusBadge } from "@/components/monthly/status";
@@ -49,13 +50,9 @@ export function MonthlyReport({ report, comparedWith, baselineKept, onUseAsBasel
           </div>
         </div>
         <div className="mt-6 flex flex-wrap gap-3">
-          <a
-            href={getExportCsvUrl(report.dataset_id, report.dataset_version)}
-            className="inline-flex min-h-10 items-center gap-2 rounded-full bg-[var(--accent)] px-5 text-sm font-medium text-white hover:bg-[var(--accent-hover)]"
-          >
-            <Download className="size-4" aria-hidden="true" />
+          <DownloadButton href={getExportCsvUrl(report.dataset_id, report.dataset_version)}>
             Download cleaned CSV
-          </a>
+          </DownloadButton>
           <Link
             href={`/workspace?datasetId=${encodeURIComponent(report.dataset_id)}`}
             className="inline-flex min-h-10 items-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 text-sm font-medium text-[var(--ink-primary)] hover:border-[var(--accent-ink)] hover:text-[var(--accent-ink)]"

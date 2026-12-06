@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, ChevronDown, Download } from "lucide-react";
+import { CheckCircle2, ChevronDown } from "lucide-react";
+import { DownloadButton } from "@/components/ui/DownloadButton";
 import type { CleaningDiffSummary } from "@/types/quality";
 import type { CellValue } from "@/types/upload";
 
@@ -78,18 +79,9 @@ export function CleanedFileCard({
             <p className="mt-1 text-sm text-[#6e6e73]">{subtitle}</p>
           </div>
         </div>
-        <a
-          href={downloadHref}
-          download
-          className={
-            tone === "primary"
-              ? "inline-flex items-center gap-2 rounded-full bg-[#0071e3] px-6 py-3 text-sm font-semibold text-white shadow-md shadow-[#0071e3]/25 transition hover:bg-[#0077ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0071e3]"
-              : "inline-flex items-center gap-2 rounded-full border border-[#0071e3] bg-white px-5 py-2.5 text-sm font-semibold text-[#0071e3] transition hover:bg-[#0071e3]/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0071e3]"
-          }
-        >
-          <Download className="size-4" aria-hidden="true" />
-          <span>{downloadLabel}</span>
-        </a>
+        <DownloadButton href={downloadHref} download variant={tone}>
+          {downloadLabel}
+        </DownloadButton>
       </div>
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#f5f5f7] px-4 py-3">

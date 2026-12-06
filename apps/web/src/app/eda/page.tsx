@@ -13,6 +13,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { Navbar, type ApiHealthState } from "@/components/Navbar";
+import { DownloadButton } from "@/components/ui/DownloadButton";
 import {
   ApiError,
   fetchDatasetEda,
@@ -188,14 +189,9 @@ function EdaWorkspace() {
                 </span>
               </div>
 
-              <a
-                href={getInsightsWordUrl(edaReport.overview.dataset_id, source)}
-                download
-                className="inline-flex items-center gap-2 rounded-full bg-[#0071e3] px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-[#0071e3]/25 transition hover:bg-[#0077ed] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0071e3]"
-              >
-                <Download className="size-4" aria-hidden="true" />
-                <span>Download summary (Word)</span>
-              </a>
+              <DownloadButton href={getInsightsWordUrl(edaReport.overview.dataset_id, source)} download>
+                Download summary (Word)
+              </DownloadButton>
             </div>
           )}
         </div>
