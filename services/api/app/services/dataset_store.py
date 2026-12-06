@@ -28,6 +28,13 @@ class DatasetSnapshot:
     profile: DatasetProfileReport
     diff_from_previous: CleaningDiffSummary | None = None
     operations_applied: list[CleaningOperation] = field(default_factory=list)
+    # Memory the table takes, measured once when the snapshot is made (see frame_bytes).
+    nbytes: int = 0
+
+
+def frame_bytes(df: pd.DataFrame) -> int:
+    """Memory a DataFrame takes, counting the text inside object columns."""
+    return int(df.memory_usage(index=True, deep=True).sum())
 
 
 @dataclass
@@ -43,6 +50,8 @@ class DatasetSession:
     # Result of applying every suggested fix to the original; the original never changes, so it is
     # computed once per session (see app.services.auto_clean).
     auto_clean_cache: object | None = None
+    # Size of the auto-clean table, measured the first time the store needs it.
+    auto_clean_bytes: int | None = None
 
     @property
     def current_snapshot(self) -> DatasetSnapshot:
@@ -89,11 +98,49 @@ class DatasetStore:
     data is not kept in memory indefinitely.
     """
 
-    def __init__(self, max_sessions: int = 20, ttl_seconds: float | None = None) -> None:
+    def __init__(
+        self,
+        max_sessions: int = 200,
+        ttl_seconds: float | None = None,
+        memory_budget_bytes: int | None = None,
+    ) -> None:
         self._max_sessions = max_sessions
         self._ttl_seconds = ttl_seconds
+        self._memory_budget_bytes = memory_budget_bytes
         self._sessions: OrderedDict[str, DatasetSession] = OrderedDict()
         self._lock = Lock()
+
+    @staticmethod
+    def _session_bytes(session: DatasetSession) -> int:
+        # The original is also snapshot 0, so counting the snapshots counts it once.
+        total = sum(snap.nbytes for snap in session.snapshots)
+        cache = session.auto_clean_cache
+        cached_df = getattr(cache, "df", None)
+        if isinstance(cached_df, pd.DataFrame):
+            if session.auto_clean_bytes is None:
+                session.auto_clean_bytes = frame_bytes(cached_df)
+            total += session.auto_clean_bytes
+        return total
+
+    def memory_bytes(self) -> int:
+        """Memory held by every open dataset, in bytes."""
+        with self._lock:
+            return sum(self._session_bytes(s) for s in self._sessions.values())
+
+    def _evict_locked(self) -> None:
+        """Drop the least recently used datasets until the store fits its limits.
+
+        The most recently used dataset (the one being worked on) is always kept, even if it alone
+        is over the budget.
+        """
+        while len(self._sessions) > self._max_sessions:
+            self._sessions.popitem(last=False)
+        if self._memory_budget_bytes is None:
+            return
+        total = sum(self._session_bytes(s) for s in self._sessions.values())
+        while total > self._memory_budget_bytes and len(self._sessions) > 1:
+            _evicted_id, evicted = self._sessions.popitem(last=False)
+            total -= self._session_bytes(evicted)
 
     def _purge_expired_locked(self) -> None:
         if self._ttl_seconds is None:
@@ -133,6 +180,7 @@ class DatasetStore:
             created_at=datetime.now(timezone.utc).isoformat(),
             df=immutable_original,
             profile=initial_profile,
+            nbytes=frame_bytes(immutable_original),
         )
         session = DatasetSession(
             dataset_id=dataset_id,
@@ -146,8 +194,7 @@ class DatasetStore:
             self._purge_expired_locked()
             self._sessions[dataset_id] = session
             self._sessions.move_to_end(dataset_id)
-            while len(self._sessions) > self._max_sessions:
-                self._sessions.popitem(last=False)
+            self._evict_locked()
 
         return session
 
@@ -197,6 +244,7 @@ class DatasetStore:
 
         next_version = base_version + 1
         safe_df = cleaned_df.copy(deep=True)
+        safe_df_bytes = frame_bytes(safe_df)
         next_profile = profile
         if next_profile is None or next_profile.version != next_version:
             next_profile = profile_dataframe(
@@ -218,9 +266,11 @@ class DatasetStore:
                 profile=next_profile,
                 diff_from_previous=diff_summary,
                 operations_applied=list(operations_applied or []),
+                nbytes=safe_df_bytes,
             )
             session.snapshots.append(snapshot)
             self._sessions.move_to_end(dataset_id)
+            self._evict_locked()
             return session
 
     def undo(self, dataset_id: str) -> tuple[DatasetSession, DatasetSnapshot]:
@@ -252,4 +302,5 @@ def get_dataset_store() -> DatasetStore:
     return DatasetStore(
         max_sessions=settings.max_dataset_sessions,
         ttl_seconds=settings.dataset_session_ttl_minutes * 60,
+        memory_budget_bytes=settings.dataset_memory_budget_mb * 1024 * 1024,
     )

@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 
-from app.api.deps import upload_settings
+from app.api.deps import upload_rate_limit, upload_settings
 from app.core.config import Settings
 from app.schemas.upload import (
     ExcelSheetListResponse,
@@ -16,9 +16,11 @@ from app.services.gsheet_importer import import_google_sheet
 from app.services.pdf_processor import process_uploaded_pdf
 
 router = APIRouter(prefix="/api", tags=["upload"])
+# Every route that stores a new dataset counts toward the visitor's upload limit.
+_limited = [Depends(upload_rate_limit)]
 
 
-@router.post("/upload", response_model=UploadPreviewResponse)
+@router.post("/upload", dependencies=_limited, response_model=UploadPreviewResponse)
 async def upload_csv(
     file: UploadFile = File(..., description="CSV file to validate and preview"),
     settings: Settings = Depends(upload_settings),
@@ -42,7 +44,7 @@ async def list_excel_sheets(
         await file.close()
 
 
-@router.post("/upload/excel", response_model=UploadPreviewResponse)
+@router.post("/upload/excel", dependencies=_limited, response_model=UploadPreviewResponse)
 async def upload_excel(
     file: UploadFile = File(..., description=".xlsx workbook"),
     sheet: str | None = Form(default=None, description="Sheet to analyze (first sheet if omitted)"),
@@ -55,7 +57,7 @@ async def upload_excel(
         await file.close()
 
 
-@router.post("/import/google-sheet", response_model=UploadPreviewResponse)
+@router.post("/import/google-sheet", dependencies=_limited, response_model=UploadPreviewResponse)
 async def import_from_google_sheet(
     body: GoogleSheetImportRequest,
     settings: Settings = Depends(upload_settings),
@@ -64,7 +66,7 @@ async def import_from_google_sheet(
     return await import_google_sheet(body.url, settings)
 
 
-@router.post("/upload/pdf", response_model=PdfUploadResponse)
+@router.post("/upload/pdf", dependencies=_limited, response_model=PdfUploadResponse)
 async def upload_pdf(
     file: UploadFile = File(..., description="PDF file to extract text and tables from"),
     settings: Settings = Depends(upload_settings),

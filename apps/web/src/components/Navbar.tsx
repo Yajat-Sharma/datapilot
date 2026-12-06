@@ -21,7 +21,6 @@ interface NavbarProps {
 
 export function Navbar({
   apiHealth,
-  maxUploadMb,
   variant = "workspace",
   activeDatasetId,
 }: NavbarProps) {

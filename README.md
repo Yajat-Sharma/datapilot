@@ -101,7 +101,8 @@ Settings live in `.env.example`: copy it to `services/api/.env` and `apps/web/.e
 <details>
 <summary><b>Deploy it</b></summary>
 
-- **Backend on Render:** a Python web service with root directory `services/api`, build command `pip install .` and start command `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. Set `CORS_ORIGINS` to your frontend's URL.
+- **Backend on Render:** a Python web service with root directory `services/api`, build command `pip install .` and start command `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. Set `CORS_ORIGINS` to your frontend's URL (not `*`). On a bigger instance than the free tier, raise `DATASET_MEMORY_BUDGET_MB` and `MAX_PARALLEL_JOBS`.
+- **Keep the backend awake:** `.github/workflows/keep-api-awake.yml` pings `/health` every 10 minutes so visitors don't wait for Render to wake up. Set the repository variable `API_HEALTH_URL` if your backend URL differs.
 - **Frontend on Vercel:** root directory `apps/web`. Set `NEXT_PUBLIC_API_URL` to your Render URL.
 
 </details>

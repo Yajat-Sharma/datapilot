@@ -1,5 +1,9 @@
 """FastAPI application entry point for DataPilot."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from anyio import to_thread
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -14,6 +18,15 @@ from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    # All heavy pandas work runs in the worker-thread pool (sync routes and run_in_threadpool).
+    # Shrinking the pool means extra requests wait their turn instead of each loading a full
+    # copy of their data at once, which is what runs a small server out of memory.
+    to_thread.current_default_thread_limiter().total_tokens = get_settings().max_parallel_jobs
+    yield
+
+
 def create_app() -> FastAPI:
     """Application factory that wires middleware, routes, and exception handlers."""
     settings = get_settings()
@@ -22,6 +35,7 @@ def create_app() -> FastAPI:
         title=settings.app_name,
         version=settings.app_version,
         description="Automated CSV cleaning and exploratory data analysis API (Phase 1).",
+        lifespan=lifespan,
     )
 
     app.add_middleware(

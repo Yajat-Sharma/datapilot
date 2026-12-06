@@ -3,12 +3,15 @@
 import logging
 from collections.abc import AsyncIterator
 
-from fastapi import Depends, HTTPException, status
+from math import ceil
+
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.config import Settings, get_settings
 from app.core.exceptions import FileTooLargeError
 from app.services.auth import CurrentUser, verify_access_token
+from app.services.rate_limit import client_key, get_upload_limiter
 from app.services.subscriptions import (
     Plan,
     SubscriptionStoreError,
@@ -67,3 +70,16 @@ async def upload_settings(
                 f"{exc.message} Pro allows files up to {settings.pro_max_upload_mb} MB."
             ) from exc
         raise
+
+
+def upload_rate_limit(request: Request) -> None:
+    """Refuse an upload or import when this visitor has sent too many recently."""
+    wait_seconds = get_upload_limiter().hit(client_key(request))
+    if wait_seconds is not None:
+        minutes = max(1, ceil(wait_seconds / 60))
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            f"You've uploaded a lot of files in the last few minutes. Try again in {minutes} "
+            f"minute{'s' if minutes != 1 else ''}.",
+            headers={"Retry-After": str(ceil(wait_seconds))},
+        )

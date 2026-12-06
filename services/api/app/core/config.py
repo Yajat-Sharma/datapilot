@@ -23,10 +23,20 @@ class Settings(BaseSettings):
     # Number of rows returned in the upload preview.
     preview_row_limit: int = Field(default=10, ge=1, le=100)
 
-    # Uploaded datasets live in memory only. They are dropped after this many idle minutes, and the
-    # oldest are evicted once more than max_dataset_sessions are open.
+    # Uploaded datasets live in memory only. They are dropped after this many idle minutes. The
+    # least recently used are evicted once their tables together pass dataset_memory_budget_mb, or
+    # once more than max_dataset_sessions are open. The budget keeps a small server (Render's free
+    # tier has 512 MB) from running out of memory; raise it on a bigger instance.
     dataset_session_ttl_minutes: int = Field(default=240, ge=5, le=10080)
-    max_dataset_sessions: int = Field(default=20, ge=1, le=500)
+    max_dataset_sessions: int = Field(default=200, ge=1, le=5000)
+    dataset_memory_budget_mb: int = Field(default=200, ge=10, le=64000)
+
+    # How many heavy jobs (parsing, cleaning, insights, reports) run at the same time. Others wait
+    # their turn instead of all loading data at once, which is what runs a small server out of memory.
+    max_parallel_jobs: int = Field(default=2, ge=1, le=64)
+
+    # Uploads and imports allowed per visitor (by IP address) in a 10-minute window. 0 turns it off.
+    upload_rate_limit_per_10_min: int = Field(default=60, ge=0, le=10000)
 
     # Comma-separated list of allowed frontend origins for CORS.
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"

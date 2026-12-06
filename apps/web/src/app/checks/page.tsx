@@ -107,7 +107,7 @@ function ChecksWorkspace() {
         const localSaved = loadLocalContracts();
         const remoteIds = new Set(remoteContracts.map((c) => c.id));
         const remoteNames = new Set(remoteContracts.map((c) => c.name));
-        let merged = [...remoteContracts];
+        const merged = [...remoteContracts];
         for (const loc of localSaved) {
           if (!remoteIds.has(loc.id) && !remoteNames.has(loc.name)) {
             merged.push(loc);
