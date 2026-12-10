@@ -1,7 +1,12 @@
 import pandas as pd
 
+from app.services import recipe_runtime as runtime
 from tests.accuracy_audit.ground_truth import GroundTruth, InjectedError
-from tests.accuracy_audit.generators import make_missing_values_dataset, make_duplicates_dataset
+from tests.accuracy_audit.generators import (
+    make_duplicates_dataset,
+    make_dates_dataset,
+    make_missing_values_dataset,
+)
 
 def test_errors_of_type_filters_by_type():
     gt = GroundTruth(
@@ -33,3 +38,18 @@ def test_duplicates_dataset_near_duplicates_are_not_exact():
     exact_dup_mask = df.duplicated(keep=False)
     for e in near:
         assert not exact_dup_mask.loc[e.row]
+
+
+def test_dates_dataset_hire_date_column_is_parseable_by_the_real_engine():
+    # Regression test: recipe_runtime.convert_dtype's datetime branch is a single bare
+    # pd.to_datetime(series, errors="coerce") call over the WHOLE column -- pandas infers one
+    # format from the first row and applies it to every row. A column mixing ISO and slash
+    # date formats made that single inferred format wrong for most rows and raised ValueError
+    # for the entire column. This test calls the real engine function end-to-end, the same way
+    # a pipeline runner would, to make sure the fixture never regresses into being unusable.
+    df, gt = make_dates_dataset(seed=3)
+    parsed = runtime.convert_dtype(df["hire_date"], "datetime")  # must not raise
+    assert not parsed.isna().any()
+
+    for e in gt.errors_of_type("date_format"):
+        assert parsed.loc[e.row] == e.expected_fix

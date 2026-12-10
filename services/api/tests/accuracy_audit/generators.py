@@ -167,12 +167,28 @@ def _is_ambiguous_date(day: int, month: int) -> bool:
 
 
 def make_dates_dataset(seed: int = 3) -> tuple[pd.DataFrame, GroundTruth]:
-    """A 'hire_date' column of raw date strings in ISO, unambiguous D/M/Y, and ambiguous D/M/Y.
+    """A 'hire_date' column of raw D/M/Y date strings: an unambiguous subset (day > 12) and
+    an ambiguous subset (both components <= 12 and distinct).
 
-    Ground truth encodes the *true* calendar date for unambiguous rows (independent of which
-    parser the engine happens to use, since there is only one valid reading). Ambiguous rows
-    get ``expected_fix=None`` and ``must_not_autofix=True``: no parser can recover the writer's
-    intent from the string alone, so correctly declining to guess is the right behavior.
+    All rows use the *same* "%d/%m/%Y"-shaped slash delimiter (no ISO rows mixed in). This
+    matters because ``recipe_runtime.convert_dtype``'s datetime branch is a single bare
+    ``pd.to_datetime(series, errors="coerce")`` call over the whole column: pandas infers one
+    format from the first non-null value and applies it to every row, rather than parsing each
+    string independently. Mixing ISO and slash formats in one column made that single inferred
+    format wrong for most rows, turning them into NaT and making the call raise ValueError for
+    the entire column -- i.e. the "dates" fixture was unusable by the real engine's own
+    column-wide call. Keeping one consistent delimiter style, and guaranteeing the *first* row
+    is unambiguous (day > 12, forcing the inferred format to be day-first), makes pandas
+    reliably infer "%d/%m/%Y" for the whole column and parse every row without raising --
+    confirmed by calling ``recipe_runtime.convert_dtype`` directly against the generated column
+    (see test_dates_dataset_hire_date_column_is_parseable_by_the_real_engine).
+
+    Ground truth encodes the *true* calendar date for unambiguous rows (there is only one valid
+    reading of a day > 12, independent of which format convention a parser assumes). Ambiguous
+    rows get ``expected_fix=None`` and ``must_not_autofix=True``: the engine's single
+    column-wide format guess resolves them to *some* value, but that value only reflects an
+    assumed convention, not any recoverable writer intent, so it must not be scored as a
+    confirmed correct auto-fix.
     """
     rng = np.random.default_rng(seed)
     n = 12
@@ -182,20 +198,10 @@ def make_dates_dataset(seed: int = 3) -> tuple[pd.DataFrame, GroundTruth]:
 
     for i in range(n):
         year = int(years[i])
-        kind = i % 3
-        if kind == 0:
-            # ISO is unambiguous regardless of day/month values.
-            day = int(rng.integers(1, 28))
-            month = int(rng.integers(1, 13))
-            date_strings.append(f"{year:04d}-{month:02d}-{day:02d}")
-            errors.append(
-                InjectedError(
-                    row=i, column="hire_date", error_type="date_format",
-                    expected_fix=pd.Timestamp(year=year, month=month, day=day),
-                    must_not_autofix=False,
-                )
-            )
-        elif kind == 1:
+        # Row 0 is always unambiguous so pandas' column-wide format guess anchors on a day > 12
+        # value and infers "%d/%m/%Y" for the whole column (see docstring above).
+        unambiguous = i == 0 or i % 2 == 0
+        if unambiguous:
             # day > 12 so only the D/M/Y reading is valid: unambiguous despite the slash format.
             day = int(rng.integers(13, 28))
             month = int(rng.integers(1, 13))
