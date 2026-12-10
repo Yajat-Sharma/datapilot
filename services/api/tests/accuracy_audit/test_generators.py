@@ -7,6 +7,7 @@ from tests.accuracy_audit.generators import (
     make_dates_dataset,
     make_missing_values_dataset,
 )
+from tests.accuracy_audit.large_generators import make_large_dataset
 
 def test_errors_of_type_filters_by_type():
     gt = GroundTruth(
@@ -81,3 +82,54 @@ def test_dates_dataset_last_review_date_column_is_parseable_by_the_real_engine()
         if e.column != "last_review_date":
             continue
         assert parsed.loc[e.row] == e.expected_fix
+
+
+def test_large_dataset_row_count_and_vectorized_speed():
+    import time
+    start = time.perf_counter()
+    df, gt = make_large_dataset(row_count=100_000, seed=1)
+    elapsed = time.perf_counter() - start
+    assert len(df) == 100_000
+    assert gt.clean_row_count == 100_000
+    assert elapsed < 10.0  # vectorized generation should be fast, not a 100k-iteration Python loop
+
+
+def test_large_dataset_supports_10k_and_500k_row_counts():
+    for row_count in (10_000, 500_000):
+        df, gt = make_large_dataset(row_count=row_count, seed=2)
+        assert len(df) == row_count
+        assert gt.clean_row_count == row_count
+        assert gt.clean_column_count == len(df.columns)
+
+
+def test_large_dataset_ground_truth_matches_actual_data():
+    df, gt = make_large_dataset(row_count=10_000, seed=4)
+
+    missing_errors = gt.errors_of_type("missing")
+    assert missing_errors
+    for e in missing_errors:
+        assert pd.isna(df.loc[e.row, e.column])
+    # recomputing the fix independently must match what was recorded inline
+    filled_salary = runtime.fill_missing_numeric(df["salary"], "mean")
+    for e in missing_errors:
+        assert filled_salary.loc[e.row] == e.expected_fix
+
+    ws_errors = gt.errors_of_type("whitespace")
+    assert ws_errors
+    for e in ws_errors:
+        cell = df.loc[e.row, e.column]
+        assert isinstance(cell, str) and cell != cell.strip()
+    trimmed_city = runtime.trim_whitespace(df["city"])
+    for e in ws_errors:
+        assert trimmed_city.loc[e.row] == e.expected_fix
+
+    outlier_errors = gt.errors_of_type("outlier_true")
+    assert outlier_errors
+    for e in outlier_errors:
+        assert df.loc[e.row, "age"] == 999
+
+    dup_errors = gt.errors_of_type("duplicate_exact")
+    assert dup_errors
+    exact_dup_mask = df.duplicated(keep=False)
+    for e in dup_errors:
+        assert exact_dup_mask.loc[e.row]
