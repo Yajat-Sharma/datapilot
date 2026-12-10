@@ -1,14 +1,20 @@
 import pandas as pd
+import pytest
 
 from app.services import recipe_runtime as runtime
 from app.services.profiler import profile_dataframe
 from tests.accuracy_audit.ground_truth import GroundTruth, InjectedError
 from tests.accuracy_audit.generators import (
+    expected_numeric_fill,
+    make_all_missing_column_dataset,
     make_duplicates_dataset,
     make_dates_dataset,
     make_missing_values_dataset,
+    make_mixed_quality_dataset,
+    make_realworld_dataset,
 )
 from tests.accuracy_audit.large_generators import make_large_dataset
+from tests.accuracy_audit.pipeline_runner import run_pipeline
 
 def test_errors_of_type_filters_by_type():
     gt = GroundTruth(
@@ -83,6 +89,51 @@ def test_dates_dataset_last_review_date_column_is_parseable_by_the_real_engine()
         if e.column != "last_review_date":
             continue
         assert parsed.loc[e.row] == e.expected_fix
+
+
+@pytest.mark.parametrize(
+    "factory",
+    [
+        make_missing_values_dataset,
+        make_mixed_quality_dataset,
+        make_all_missing_column_dataset,
+        lambda: make_realworld_dataset("students"),
+        lambda: make_realworld_dataset("sales"),
+        lambda: make_realworld_dataset("employees"),
+        lambda: make_realworld_dataset("customers"),
+    ],
+)
+def test_missing_numeric_expected_fix_matches_what_the_real_pipeline_writes(factory):
+    """Regression test for the hardcoded-"mean" bug (fixed in large_generators.py first, then
+    found again in generators.py): every missing-numeric expected_fix must equal the value the
+    real end-to-end auto-clean pipeline actually writes into that cell -- whatever strategy the
+    profiler picks and however many duplicate rows the final frame contains."""
+    df, gt = factory()
+    result = run_pipeline(df)
+    fill_ops = [op for op in result.operations if op.operation_type == "fill_missing_numeric"]
+    missing = [e for e in gt.errors_of_type("missing") if pd.api.types.is_numeric_dtype(df[e.column])]
+    assert missing and fill_ops
+    for e in missing:
+        # Locate the same row in the output by its unique id column, not by position.
+        id_col = df.columns[0]
+        out = result.after_df.loc[result.after_df[id_col] == df.loc[e.row, id_col], e.column]
+        assert len(out) == 1
+        assert out.iloc[0] == pytest.approx(e.expected_fix)
+
+
+def test_expected_numeric_fill_uses_the_engines_strategy_not_a_hardcoded_mean():
+    # A tiny column with an obvious IQR outlier: profiler.py recommends median here.
+    df = pd.DataFrame({"x": [1.0, 2.0, 3.0, 4.0, None, 1000.0]})
+    filled = expected_numeric_fill(df, "x")
+    assert filled.loc[4] == 3.0  # median of present values, not the mean (202.0)
+
+
+def test_expected_numeric_fill_ignores_exact_duplicate_rows_like_the_engine_does():
+    df = pd.DataFrame({"k": [1, 2, 2, 3, 4], "x": [1.0, 10.0, 10.0, None, 1.0]})
+    filled = expected_numeric_fill(df, "x")
+    # Engine drops row 2 (exact duplicate of row 1) before filling: mean of [1, 10, 1] = 4.0.
+    assert filled.loc[3] == 4.0
+    assert 2 not in filled.index
 
 
 def test_large_dataset_row_count_and_vectorized_speed():

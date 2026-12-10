@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 from app.services import recipe_runtime as runtime
-from app.services.profiler import profile_dataframe
+from tests.accuracy_audit.generators import expected_numeric_fill
 from tests.accuracy_audit.ground_truth import GroundTruth, InjectedError
 
 DEPARTMENTS = ["Sales", "Engineering", "Marketing", "HR", "Finance"]
@@ -86,44 +86,19 @@ def make_large_dataset(row_count: int, seed: int = 101) -> tuple[pd.DataFrame, G
     # indexing, vectorized), so row_count is unchanged and the target becomes an exact dup. --
     df.iloc[dup_target_idx] = df.iloc[dup_source_idx].values
 
-    # The fill strategy itself is asked of the real engine rather than hardcoded: a normally
-    # distributed salary column at 10k-500k rows will, purely from sample size, almost always
-    # contain a few points outside the IQR fence (or skewness > 1), and
-    # app/services/profiler.py's deterministic recommendation logic switches from "mean" to
-    # "median" whenever a numeric column has any IQR outlier or skewness > 1 -- which
-    # app/services/auto_clean.py then carries straight through into the operation it runs. A
-    # hardcoded "mean" here would silently diverge from what the real pipeline actually does,
-    # exactly the Task 2-style trap this project is designed to avoid. The strategy decision
-    # itself is read from the ORIGINAL (fully-mutated, pre-any-fix) profile, matching
-    # build_auto_clean's own first pass, which generates every recommendation -- including this
-    # one -- from the profile of the untouched original dataframe.
-    profile = profile_dataframe(df, dataset_id="large-fixture", filename="large_fixture.csv")
-    salary_strategy = "mean"
-    for rec in profile.recommendations:
-        if rec.operation_type == "fill_missing_numeric" and rec.column == "salary":
-            salary_strategy = rec.suggested_params.get("strategy", "mean")
-            break
-
-    # But the actual fill VALUE must be computed on the dataframe as it exists at the moment
-    # fill_missing_numeric actually runs in the real pipeline -- and build_auto_clean's
-    # operations list always runs remove_duplicates first (recipe_runtime.remove_duplicate_rows
-    # drops the exact-duplicate rows this generator injected above), so fill_missing_numeric's
-    # mean/median is computed from the POST-duplicate-removal salary column, not the original
-    # one. Reusing the original (pre-dedup) column here was round 1's bug: it silently drifted
-    # from what build_auto_clean actually produces once duplicate rows it also recommends
-    # dropping are factored out of the aggregate. missing_idx is disjoint from dup_target_idx
-    # (built from one shuffled permutation sliced into non-overlapping chunks), so no missing
-    # row is itself ever dropped by deduplication -- each one's new position in the deduplicated
-    # frame always exists.
-    dedup_df = runtime.remove_duplicate_rows(df)
-    survive_mask = ~df.duplicated(keep="first").to_numpy()
-    new_position = np.cumsum(survive_mask) - 1
-    filled_salary_dedup = runtime.fill_missing_numeric(dedup_df["salary"], salary_strategy)
+    # Strategy (mean vs median, read from the real profiler's recommendation -- a normal salary
+    # column at 10k+ rows almost always has an IQR outlier, which flips it to median) and value
+    # (computed after the first-pass duplicate removal the engine runs before filling) both come
+    # from the shared expected_numeric_fill helper, called on the fully-injected frame. That
+    # helper exists so this bug class -- once fixed here, then found again in generators.py --
+    # has a single implementation. missing_idx is disjoint from dup_target_idx, so no missing
+    # row is ever dropped by deduplication and every lookup below exists.
+    filled_salary = expected_numeric_fill(df, "salary")
     for row in missing_idx:
         errors.append(
             InjectedError(
                 row=int(row), column="salary", error_type="missing",
-                expected_fix=float(filled_salary_dedup.iloc[new_position[row]]),
+                expected_fix=float(filled_salary.loc[row]),
             )
         )
 

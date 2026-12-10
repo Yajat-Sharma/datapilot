@@ -15,6 +15,7 @@ import json
 from pathlib import Path
 
 from tests.accuracy_audit.generators import (
+    make_all_missing_column_dataset,
     make_clean_dataset,
     make_data_types_dataset,
     make_dates_dataset,
@@ -37,6 +38,7 @@ OUTPUT_PATH = Path(__file__).resolve().parent / "benchmark_results.json"
 _SMALL_DATASET_FACTORIES = [
     ("clean", make_clean_dataset),
     ("missing_values", make_missing_values_dataset),
+    ("all_missing_column", make_all_missing_column_dataset),
     ("duplicates", make_duplicates_dataset),
     ("dates", make_dates_dataset),
     ("data_types", make_data_types_dataset),
@@ -79,7 +81,7 @@ def main(include_500k: bool = False) -> list[AccuracyMetrics]:
         labeled_metrics.append((label, _run_one(df, gt)))
 
     metrics = [m for _label, m in labeled_metrics]
-    OUTPUT_PATH.write_text(json.dumps([dataclasses.asdict(m) for m in metrics], indent=2))
+    OUTPUT_PATH.write_text(json.dumps([dataclasses.asdict(m) for m in metrics], indent=2) + "\n")
 
     _print_summary(labeled_metrics)
     return metrics
@@ -95,10 +97,15 @@ def _print_summary(labeled_metrics: list[tuple[str, AccuracyMetrics]]) -> None:
     for label, m in labeled_metrics:
         print(
             f"{label:<20} {m.rows:>8} {m.errors_injected:>7} {m.true_positives:>5} "
-            f"{m.false_negatives:>5} {m.false_positives:>5} {m.precision:>9.3f} "
-            f"{m.recall:>7.3f} {m.f1:>7.3f} {m.data_preservation_rate:>9.3f} "
+            f"{m.false_negatives:>5} {m.false_positives:>5} {_rate(m.precision):>9} "
+            f"{_rate(m.recall):>7} {_rate(m.f1):>7} {_rate(m.data_preservation_rate):>9} "
             f"{m.elapsed_seconds:>9.3f}"
         )
+
+
+def _rate(value: float | None) -> str:
+    """A rate for the summary table; None (zero denominator) prints as n/a, never 0 or 1."""
+    return "n/a" if value is None else f"{value:.3f}"
 
 
 if __name__ == "__main__":
