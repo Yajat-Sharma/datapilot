@@ -167,37 +167,43 @@ def _is_ambiguous_date(day: int, month: int) -> bool:
 
 
 def make_dates_dataset(seed: int = 3) -> tuple[pd.DataFrame, GroundTruth]:
-    """A 'hire_date' column of raw D/M/Y date strings: an unambiguous subset (day > 12) and
-    an ambiguous subset (both components <= 12 and distinct).
+    """Three date columns, each a different format, covering ISO, DD-MM-YYYY, MM-DD-YYYY and
+    genuine ambiguity -- without ever mixing two formats inside the same column.
 
-    All rows use the *same* "%d/%m/%Y"-shaped slash delimiter (no ISO rows mixed in). This
-    matters because ``recipe_runtime.convert_dtype``'s datetime branch is a single bare
-    ``pd.to_datetime(series, errors="coerce")`` call over the whole column: pandas infers one
-    format from the first non-null value and applies it to every row, rather than parsing each
-    string independently. Mixing ISO and slash formats in one column made that single inferred
-    format wrong for most rows, turning them into NaT and making the call raise ValueError for
-    the entire column -- i.e. the "dates" fixture was unusable by the real engine's own
-    column-wide call. Keeping one consistent delimiter style, and guaranteeing the *first* row
-    is unambiguous (day > 12, forcing the inferred format to be day-first), makes pandas
-    reliably infer "%d/%m/%Y" for the whole column and parse every row without raising --
-    confirmed by calling ``recipe_runtime.convert_dtype`` directly against the generated column
-    (see test_dates_dataset_hire_date_column_is_parseable_by_the_real_engine).
+    ``recipe_runtime.convert_dtype``'s datetime branch is a single bare
+    ``pd.to_datetime(series, errors="coerce")`` call over a WHOLE column: pandas infers one
+    format from the column's first non-null value and applies that single format to every row,
+    rather than parsing each string independently. A column that mixes formats (e.g. one ISO
+    row among slash-delimited rows) gets most of its rows turned into NaT by that single wrong
+    guess, and ``convert_dtype`` then raises ValueError for the entire column -- this was round
+    1's bug. The fix is architectural, not row-level: never mix formats *within* one column, and
+    put each format that the brief wants covered in its own column instead:
 
-    Ground truth encodes the *true* calendar date for unambiguous rows (there is only one valid
-    reading of a day > 12, independent of which format convention a parser assumes). Ambiguous
-    rows get ``expected_fix=None`` and ``must_not_autofix=True``: the engine's single
-    column-wide format guess resolves them to *some* value, but that value only reflects an
-    assumed convention, not any recoverable writer intent, so it must not be scored as a
-    confirmed correct auto-fix.
+    - ``hire_date``: "%d/%m/%Y" slash format. Row 0 is forced into the unambiguous subset
+      (day > 12), anchoring pandas' format guess to day-first for the whole column. Also carries
+      the ambiguous rows (both components <= 12 and distinct) -- genuinely ambiguous, so
+      ``expected_fix=None``/``must_not_autofix=True`` regardless of which value the engine's
+      single format guess happens to resolve them to.
+    - ``signup_date``: ISO "%Y-%m-%d". ISO is structurally unambiguous for every row regardless
+      of day/month values, so no anchoring row is needed.
+    - ``last_review_date``: "%m-%d-%Y" (US format). Every row's day component is forced > 12, so
+      every single value independently forces the month-first reading -- unambiguous by
+      construction, no anchoring row needed either.
+
+    Each column was confirmed, by calling ``recipe_runtime.convert_dtype`` on it directly, to
+    parse with zero NaT and to match every ``date_format`` row's ``expected_fix`` exactly (see
+    test_dates_dataset_hire_date_column_is_parseable_by_the_real_engine and its signup_date /
+    last_review_date counterparts in test_generators.py).
     """
     rng = np.random.default_rng(seed)
     n = 12
-    years = rng.integers(2018, 2025, size=n)
     errors: list[InjectedError] = []
-    date_strings: list[str] = []
 
+    # -- hire_date: "%d/%m/%Y", unambiguous subset (day > 12) + genuinely ambiguous subset. --
+    hire_years = rng.integers(2018, 2025, size=n)
+    hire_dates: list[str] = []
     for i in range(n):
-        year = int(years[i])
+        year = int(hire_years[i])
         # Row 0 is always unambiguous so pandas' column-wide format guess anchors on a day > 12
         # value and infers "%d/%m/%Y" for the whole column (see docstring above).
         unambiguous = i == 0 or i % 2 == 0
@@ -205,7 +211,7 @@ def make_dates_dataset(seed: int = 3) -> tuple[pd.DataFrame, GroundTruth]:
             # day > 12 so only the D/M/Y reading is valid: unambiguous despite the slash format.
             day = int(rng.integers(13, 28))
             month = int(rng.integers(1, 13))
-            date_strings.append(f"{day:02d}/{month:02d}/{year}")
+            hire_dates.append(f"{day:02d}/{month:02d}/{year}")
             errors.append(
                 InjectedError(
                     row=i, column="hire_date", error_type="date_format",
@@ -219,7 +225,7 @@ def make_dates_dataset(seed: int = 3) -> tuple[pd.DataFrame, GroundTruth]:
             b = int(rng.integers(1, 13))
             while not _is_ambiguous_date(a, b):
                 b = int(rng.integers(1, 13))
-            date_strings.append(f"{a:02d}/{b:02d}/{year}")
+            hire_dates.append(f"{a:02d}/{b:02d}/{year}")
             errors.append(
                 InjectedError(
                     row=i, column="hire_date", error_type="ambiguous_date",
@@ -227,7 +233,47 @@ def make_dates_dataset(seed: int = 3) -> tuple[pd.DataFrame, GroundTruth]:
                 )
             )
 
-    df = pd.DataFrame({"employee_id": np.arange(1, n + 1), "hire_date": date_strings})
+    # -- signup_date: ISO "%Y-%m-%d", unambiguous for every row by construction. --
+    signup_years = rng.integers(2018, 2025, size=n)
+    signup_months = rng.integers(1, 13, size=n)
+    signup_days = rng.integers(1, 28, size=n)
+    signup_dates: list[str] = []
+    for i in range(n):
+        year, month, day = int(signup_years[i]), int(signup_months[i]), int(signup_days[i])
+        signup_dates.append(f"{year:04d}-{month:02d}-{day:02d}")
+        errors.append(
+            InjectedError(
+                row=i, column="signup_date", error_type="date_format",
+                expected_fix=pd.Timestamp(year=year, month=month, day=day),
+                must_not_autofix=False,
+            )
+        )
+
+    # -- last_review_date: "%m-%d-%Y", every row's day component forced > 12 so every value is
+    # independently unambiguous (only the month-first reading is valid for any of them). --
+    review_years = rng.integers(2018, 2025, size=n)
+    review_months = rng.integers(1, 13, size=n)
+    review_days = rng.integers(13, 28, size=n)
+    review_dates: list[str] = []
+    for i in range(n):
+        year, month, day = int(review_years[i]), int(review_months[i]), int(review_days[i])
+        review_dates.append(f"{month:02d}-{day:02d}-{year}")
+        errors.append(
+            InjectedError(
+                row=i, column="last_review_date", error_type="date_format",
+                expected_fix=pd.Timestamp(year=year, month=month, day=day),
+                must_not_autofix=False,
+            )
+        )
+
+    df = pd.DataFrame(
+        {
+            "employee_id": np.arange(1, n + 1),
+            "hire_date": hire_dates,
+            "signup_date": signup_dates,
+            "last_review_date": review_dates,
+        }
+    )
     gt = GroundTruth(
         dataset_name="dates", seed=seed, errors=errors,
         clean_row_count=len(df), clean_column_count=len(df.columns),

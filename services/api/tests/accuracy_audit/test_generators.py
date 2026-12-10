@@ -52,4 +52,32 @@ def test_dates_dataset_hire_date_column_is_parseable_by_the_real_engine():
     assert not parsed.isna().any()
 
     for e in gt.errors_of_type("date_format"):
+        if e.column != "hire_date":
+            continue
+        assert parsed.loc[e.row] == e.expected_fix
+
+
+def test_dates_dataset_signup_date_column_is_parseable_by_the_real_engine():
+    # signup_date is ISO ("%Y-%m-%d"), kept in its own column (separate from hire_date's
+    # "%d/%m/%Y" rows) specifically so a single column-wide convert_dtype call succeeds on it.
+    df, gt = make_dates_dataset(seed=3)
+    parsed = runtime.convert_dtype(df["signup_date"], "datetime")  # must not raise
+    assert not parsed.isna().any()
+
+    for e in gt.errors_of_type("date_format"):
+        if e.column != "signup_date":
+            continue
+        assert parsed.loc[e.row] == e.expected_fix
+
+
+def test_dates_dataset_last_review_date_column_is_parseable_by_the_real_engine():
+    # last_review_date is US "%m-%d-%Y", also kept in its own column, with every row's day
+    # component forced > 12 so the whole column is unambiguous by construction.
+    df, gt = make_dates_dataset(seed=3)
+    parsed = runtime.convert_dtype(df["last_review_date"], "datetime")  # must not raise
+    assert not parsed.isna().any()
+
+    for e in gt.errors_of_type("date_format"):
+        if e.column != "last_review_date":
+            continue
         assert parsed.loc[e.row] == e.expected_fix
