@@ -23,12 +23,11 @@ function syncMeta(scheme: "light" | "dark" | null) {
 }
 
 interface ThemeToggleProps {
-  showLabel?: boolean;
   /** "menu" draws a full-width row for the phone header's ⋯ menu. */
   variant?: "switch" | "menu";
 }
 
-export function ThemeToggle({ showLabel = true, variant = "switch" }: ThemeToggleProps = {}) {
+export function ThemeToggle({ variant = "switch" }: ThemeToggleProps = {}) {
   useEffect(() => {
     syncMeta(getStoredScheme());
 
@@ -75,31 +74,16 @@ export function ThemeToggle({ showLabel = true, variant = "switch" }: ThemeToggl
     );
   }
 
+  // A glossy pill with a moon: silver with lit edges in light mode, dark with a glowing
+  // moon in dark mode. globals.css (.glow-toggle) draws and animates both looks.
   return (
-    <button
-      type="button"
-      onClick={handleToggle}
-      className="theme-toggle inline-flex h-9 items-center rounded-full border border-black/10 bg-white p-1 shadow-2xs transition hover:border-black/20"
-    >
-      <span className="theme-toggle-to-dark items-center gap-1.5 px-1.5 text-xs font-medium text-[#1d1d1f]">
-        <span className="inline-flex h-6 w-10 items-center rounded-full bg-[#e5e5ea] p-0.5 transition-colors">
-          <span className="inline-flex size-5 items-center justify-center rounded-full bg-white text-amber-500 shadow-xs">
-            <Sun className="size-3.5" aria-hidden="true" />
-          </span>
-        </span>
-        {showLabel && <span className="hidden sm:inline">Light</span>}
-        <span className="visually-hidden">Switch to dark theme</span>
-      </span>
-
-      <span className="theme-toggle-to-light items-center gap-1.5 px-1.5 text-xs font-medium text-[#1d1d1f]">
-        <span className="inline-flex h-6 w-10 items-center justify-end rounded-full bg-[#0071e3] p-0.5 transition-colors">
-          <span className="inline-flex size-5 items-center justify-center rounded-full bg-[#161618] text-sky-300 shadow-xs">
-            <Moon className="size-3.5" aria-hidden="true" />
-          </span>
-        </span>
-        {showLabel && <span className="hidden sm:inline">Dark</span>}
-        <span className="visually-hidden">Switch to light theme</span>
-      </span>
+    <button type="button" onClick={handleToggle} className="theme-toggle glow-toggle">
+      <span className="glow-toggle-sheen" aria-hidden="true" />
+      <svg className="glow-toggle-moon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+      </svg>
+      <span className="theme-toggle-to-dark visually-hidden">Switch to dark theme</span>
+      <span className="theme-toggle-to-light visually-hidden">Switch to light theme</span>
     </button>
   );
 }

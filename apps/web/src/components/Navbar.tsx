@@ -220,7 +220,7 @@ export function Navbar({
               <Plus className="size-4" aria-hidden="true" />
               <span>New file</span>
             </Link>
-            <ThemeToggle showLabel={false} />
+            <ThemeToggle />
             <AccountNav />
           </div>
 
