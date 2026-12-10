@@ -53,3 +53,14 @@ def test_score_perfect_fix_yields_precision_recall_one():
     assert metrics.precision == 1.0
     assert metrics.recall == 1.0
     assert metrics.incorrectly_modified_valid_values == 0
+
+
+def test_run_benchmark_produces_valid_json(tmp_path, monkeypatch):
+    import json
+    from tests.accuracy_audit import run_benchmark
+    out_path = tmp_path / "results.json"
+    monkeypatch.setattr(run_benchmark, "OUTPUT_PATH", out_path)
+    run_benchmark.main(include_500k=False)
+    data = json.loads(out_path.read_text())
+    assert isinstance(data, list) and len(data) > 0
+    assert "precision" in data[0] and "recall" in data[0]
