@@ -18,8 +18,8 @@
     "data_preservation_rate": 1.0,
     "quality_score_before": 100.0,
     "quality_score_after": 100.0,
-    "elapsed_seconds": 0.06432599999243394,
-    "peak_memory_bytes": 163082
+    "elapsed_seconds": 0.11617419999674894,
+    "peak_memory_bytes": 168545
   },
   {
     "dataset_name": "missing_values",
@@ -40,8 +40,8 @@
     "data_preservation_rate": 1.0,
     "quality_score_before": 98.3,
     "quality_score_after": 100.0,
-    "elapsed_seconds": 0.10846719999972265,
-    "peak_memory_bytes": 175891
+    "elapsed_seconds": 0.18747049999365117,
+    "peak_memory_bytes": 163125
   },
   {
     "dataset_name": "duplicates",
@@ -62,8 +62,8 @@
     "data_preservation_rate": 0.0,
     "quality_score_before": 98.2,
     "quality_score_after": 100.0,
-    "elapsed_seconds": 0.1524680000002263,
-    "peak_memory_bytes": 185849
+    "elapsed_seconds": 0.2098563000035938,
+    "peak_memory_bytes": 200282
   },
   {
     "dataset_name": "dates",
@@ -84,8 +84,8 @@
     "data_preservation_rate": 1.0,
     "quality_score_before": 100.0,
     "quality_score_after": 100.0,
-    "elapsed_seconds": 0.03514829999767244,
-    "peak_memory_bytes": 94784
+    "elapsed_seconds": 0.04605309999897145,
+    "peak_memory_bytes": 83937
   },
   {
     "dataset_name": "data_types",
@@ -106,8 +106,8 @@
     "data_preservation_rate": 1.0,
     "quality_score_before": 100.0,
     "quality_score_after": 100.0,
-    "elapsed_seconds": 0.057751999993342906,
-    "peak_memory_bytes": 97266
+    "elapsed_seconds": 0.08376890000363346,
+    "peak_memory_bytes": 123653
   },
   {
     "dataset_name": "formatting",
@@ -128,8 +128,8 @@
     "data_preservation_rate": 1.0,
     "quality_score_before": 99.1,
     "quality_score_after": 100.0,
-    "elapsed_seconds": 0.10450709999713581,
-    "peak_memory_bytes": 149528
+    "elapsed_seconds": 0.14715930000238586,
+    "peak_memory_bytes": 157476
   },
   {
     "dataset_name": "outliers",
@@ -150,8 +150,8 @@
     "data_preservation_rate": 1.0,
     "quality_score_before": 99.3,
     "quality_score_after": 99.3,
-    "elapsed_seconds": 0.06315200000244658,
-    "peak_memory_bytes": 127965
+    "elapsed_seconds": 0.09324280000873841,
+    "peak_memory_bytes": 128857
   },
   {
     "dataset_name": "mixed_quality",
@@ -172,8 +172,8 @@
     "data_preservation_rate": 0.0,
     "quality_score_before": 96.7,
     "quality_score_after": 99.6,
-    "elapsed_seconds": 0.16428179999638814,
-    "peak_memory_bytes": 194205
+    "elapsed_seconds": 0.23979619999590795,
+    "peak_memory_bytes": 194220
   },
   {
     "dataset_name": "realworld_students",
@@ -194,8 +194,8 @@
     "data_preservation_rate": 0.0,
     "quality_score_before": 96.9,
     "quality_score_after": 98.8,
-    "elapsed_seconds": 0.13761170000361744,
-    "peak_memory_bytes": 199895
+    "elapsed_seconds": 0.2064648999948986,
+    "peak_memory_bytes": 203282
   },
   {
     "dataset_name": "realworld_sales",
@@ -216,8 +216,8 @@
     "data_preservation_rate": 0.0,
     "quality_score_before": 96.9,
     "quality_score_after": 98.8,
-    "elapsed_seconds": 0.16381810000166297,
-    "peak_memory_bytes": 207073
+    "elapsed_seconds": 0.251728400005959,
+    "peak_memory_bytes": 206639
   },
   {
     "dataset_name": "realworld_employees",
@@ -238,8 +238,8 @@
     "data_preservation_rate": 0.0,
     "quality_score_before": 96.9,
     "quality_score_after": 98.8,
-    "elapsed_seconds": 0.14884490000258666,
-    "peak_memory_bytes": 206995
+    "elapsed_seconds": 0.2315468000015244,
+    "peak_memory_bytes": 207483
   },
   {
     "dataset_name": "realworld_customers",
@@ -260,8 +260,8 @@
     "data_preservation_rate": 0.0,
     "quality_score_before": 96.9,
     "quality_score_after": 98.8,
-    "elapsed_seconds": 0.1407282000000123,
-    "peak_memory_bytes": 207086
+    "elapsed_seconds": 0.24482419999549165,
+    "peak_memory_bytes": 206620
   },
   {
     "dataset_name": "large",
@@ -282,8 +282,8 @@
     "data_preservation_rate": 1.0,
     "quality_score_before": 99.5,
     "quality_score_after": 99.9,
-    "elapsed_seconds": 2.1191931999928784,
-    "peak_memory_bytes": 3340211
+    "elapsed_seconds": 3.510367299997597,
+    "peak_memory_bytes": 3187756
   },
   {
     "dataset_name": "large",
@@ -304,7 +304,7 @@
     "data_preservation_rate": 1.0,
     "quality_score_before": 99.9,
     "quality_score_after": 100.0,
-    "elapsed_seconds": 19.165635199999087,
-    "peak_memory_bytes": 31178193
+    "elapsed_seconds": 29.52938800000993,
+    "peak_memory_bytes": 31177362
   }
 ]

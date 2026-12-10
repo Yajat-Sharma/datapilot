@@ -1,6 +1,7 @@
 import pandas as pd
 
 from app.services import recipe_runtime as runtime
+from app.services.profiler import profile_dataframe
 from tests.accuracy_audit.ground_truth import GroundTruth, InjectedError
 from tests.accuracy_audit.generators import (
     make_duplicates_dataset,
@@ -109,10 +110,26 @@ def test_large_dataset_ground_truth_matches_actual_data():
     assert missing_errors
     for e in missing_errors:
         assert pd.isna(df.loc[e.row, e.column])
-    # recomputing the fix independently must match what was recorded inline
-    filled_salary = runtime.fill_missing_numeric(df["salary"], "mean")
+    # Recomputing the fix independently must match what was recorded inline. The fill strategy
+    # itself is not assumed here -- it is read from the real engine's own profiler
+    # recommendation for this exact column, the same way large_generators.py derives it, because
+    # a normally distributed salary column at this row count will often have an IQR outlier or
+    # skewness > 1, which flips profiler.py's deterministic rule from "mean" to "median".
+    profile = profile_dataframe(df, dataset_id="test", filename="test.csv")
+    salary_strategy = "mean"
+    for rec in profile.recommendations:
+        if rec.operation_type == "fill_missing_numeric" and rec.column == "salary":
+            salary_strategy = rec.suggested_params.get("strategy", "mean")
+            break
+    # The real engine's build_auto_clean always runs remove_duplicates before
+    # fill_missing_numeric, so the actual fill value comes from the POST-dedup column, not the
+    # original one -- large_generators.py computes it the same way (see its own comment).
+    dedup_df = runtime.remove_duplicate_rows(df)
+    survive_mask = ~df.duplicated(keep="first").to_numpy()
+    new_position = survive_mask.cumsum() - 1
+    filled_salary = runtime.fill_missing_numeric(dedup_df["salary"], salary_strategy)
     for e in missing_errors:
-        assert filled_salary.loc[e.row] == e.expected_fix
+        assert filled_salary.iloc[new_position[e.row]] == e.expected_fix
 
     ws_errors = gt.errors_of_type("whitespace")
     assert ws_errors
