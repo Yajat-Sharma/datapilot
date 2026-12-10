@@ -1,0 +1,554 @@
+"""Synthetic small-dataset generators for the cleaning-accuracy audit (spec Phase 2, categories 1-9).
+
+Each ``make_*`` function builds a clean baseline table, injects a handful of data-quality
+problems onto a copy of it, and records every injection *inline* as an :class:`InjectedError`
+at the moment it happens -- never by diffing the clean and dirty frames afterward, so the
+ground truth can never drift from what was actually written into the cells.
+
+Where an injected error's correct fix is itself defined by the production cleaning engine
+(``app/services/recipe_runtime.py``), the expected fix is computed by calling that module's
+pure functions directly on the dirty data, rather than recomputed by hand here. That keeps
+this fixture file and the engine's behavior from silently diverging over time: if the engine's
+fill/convert/trim semantics change, the ground truth value picked up by a generator run after
+that change will change with it (which is exactly what callers scoring against "did the real
+engine get this right" want to compare against the *current* definition of "right"), while a
+later task's pipeline-vs-ground-truth diff still catches any case where the live run disagrees
+with calling that function directly on this frozen fixture.
+"""
+
+from typing import Literal
+
+import numpy as np
+import pandas as pd
+
+from app.services import recipe_runtime as runtime
+from tests.accuracy_audit.ground_truth import GroundTruth, InjectedError
+
+FIRST_NAMES = [
+    "Alice", "Bob", "Carol", "David", "Eve", "Frank", "Grace", "Heidi", "Ivan", "Judy",
+    "Mallory", "Niaj", "Olivia", "Peggy", "Quentin", "Rupert", "Sybil", "Trent", "Uma", "Victor",
+]
+LAST_NAMES = [
+    "Smith", "Johnson", "Brown", "Davis", "Garcia", "Miller", "Wilson", "Moore", "Taylor", "Anderson",
+]
+DEPARTMENTS = ["Sales", "Engineering", "Marketing", "HR", "Finance"]
+CITIES = ["New York", "Austin", "Seattle", "Chicago", "Boston"]
+
+
+def _clean_people_baseline(rng: np.random.Generator, n: int = 20) -> pd.DataFrame:
+    """A clean 'employees' table: unique ids, plausible ages/salaries, no missing/dup rows."""
+    first_idx = rng.integers(0, len(FIRST_NAMES), size=n)
+    last_idx = rng.integers(0, len(LAST_NAMES), size=n)
+    dept_idx = rng.integers(0, len(DEPARTMENTS), size=n)
+    city_idx = rng.integers(0, len(CITIES), size=n)
+    ages = rng.integers(22, 60, size=n)
+    # Salaries drawn from a narrow symmetric band (no skew, no IQR outliers) so that
+    # recipe_runtime/profiler's mean-vs-median heuristic always recommends "mean" here,
+    # keeping the missing-value ground truth below unambiguous.
+    salaries = np.round(rng.normal(loc=75000, scale=8000, size=n), 2)
+
+    return pd.DataFrame(
+        {
+            "employee_id": np.arange(1, n + 1),
+            "name": [f"{FIRST_NAMES[i]} {LAST_NAMES[j]}" for i, j in zip(first_idx, last_idx)],
+            "age": ages,
+            "salary": salaries,
+            "department": [DEPARTMENTS[i] for i in dept_idx],
+            "city": [CITIES[i] for i in city_idx],
+        }
+    )
+
+
+def make_clean_dataset(seed: int = 1) -> tuple[pd.DataFrame, GroundTruth]:
+    """A baseline table with no injected errors at all -- the true-negative control fixture."""
+    rng = np.random.default_rng(seed)
+    df = _clean_people_baseline(rng, n=20)
+    gt = GroundTruth(
+        dataset_name="clean",
+        seed=seed,
+        errors=[],
+        clean_row_count=len(df),
+        clean_column_count=len(df.columns),
+    )
+    return df, gt
+
+
+def make_missing_values_dataset(seed: int = 42) -> tuple[pd.DataFrame, GroundTruth]:
+    """Missing cells in one numeric and one categorical column.
+
+    Expected fixes are computed by calling ``recipe_runtime.fill_missing_numeric``/
+    ``fill_missing_categorical`` on the dirty columns, so they are exactly what the real
+    engine would produce, not a hand-derived approximation.
+    """
+    rng = np.random.default_rng(seed)
+    df = _clean_people_baseline(rng, n=20)
+    clean_row_count, clean_column_count = len(df), len(df.columns)
+    errors: list[InjectedError] = []
+
+    numeric_rows = rng.choice(len(df), size=3, replace=False)
+    for row in numeric_rows:
+        df.loc[row, "salary"] = np.nan
+    filled_salary = runtime.fill_missing_numeric(df["salary"], "mean")
+    for row in numeric_rows:
+        errors.append(
+            InjectedError(
+                row=int(row), column="salary", error_type="missing",
+                expected_fix=float(filled_salary.loc[row]),
+            )
+        )
+
+    categorical_rows = rng.choice(len(df), size=2, replace=False)
+    for row in categorical_rows:
+        df.loc[row, "department"] = np.nan
+    filled_dept = runtime.fill_missing_categorical(df["department"], "mode", None)
+    for row in categorical_rows:
+        errors.append(
+            InjectedError(
+                row=int(row), column="department", error_type="missing",
+                expected_fix=filled_dept.loc[row],
+            )
+        )
+
+    gt = GroundTruth(
+        dataset_name="missing_values", seed=seed, errors=errors,
+        clean_row_count=clean_row_count, clean_column_count=clean_column_count,
+    )
+    return df, gt
+
+
+def make_duplicates_dataset(seed: int = 7) -> tuple[pd.DataFrame, GroundTruth]:
+    """An exact duplicate row (should be dropped) and a near-duplicate row (should not be).
+
+    The near-duplicate is a copy of another row with a one-character typo added to its name,
+    so it differs from every other row by at least one field and ``df.duplicated(keep=False)``
+    never flags it -- the real engine's ``remove_duplicate_rows`` only drops exact matches, so
+    correctly leaving this row alone is correct behavior, not a missed error.
+    """
+    rng = np.random.default_rng(seed)
+    df = _clean_people_baseline(rng, n=15)
+    clean_row_count, clean_column_count = len(df), len(df.columns)
+    errors: list[InjectedError] = []
+
+    exact_source = int(rng.integers(0, len(df)))
+    df = pd.concat([df, df.iloc[[exact_source]]], ignore_index=True)
+    exact_row = len(df) - 1
+    errors.append(
+        InjectedError(
+            row=exact_row, column=None, error_type="duplicate_exact",
+            expected_fix=None, must_not_autofix=False,
+        )
+    )
+
+    near_source = int(rng.integers(0, len(df) - 1))
+    near_copy = df.iloc[[near_source]].copy()
+    original_name = near_copy.iloc[0]["name"]
+    # trailing space: a realistic near-duplicate typo that keeps the row off the exact-match path.
+    near_copy.iloc[0, near_copy.columns.get_loc("name")] = original_name + " "
+    df = pd.concat([df, near_copy], ignore_index=True)
+    near_row = len(df) - 1
+    errors.append(
+        InjectedError(
+            row=near_row, column="name", error_type="duplicate_near",
+            expected_fix=None, must_not_autofix=True,
+        )
+    )
+
+    gt = GroundTruth(
+        dataset_name="duplicates", seed=seed, errors=errors,
+        clean_row_count=clean_row_count, clean_column_count=clean_column_count,
+    )
+    return df, gt
+
+
+def _is_ambiguous_date(day: int, month: int) -> bool:
+    """A DD/MM vs MM/DD swap is ambiguous only when both readings are valid calendar dates
+    (both components <= 12) and they disagree (day != month, else either reading agrees)."""
+    return day <= 12 and month <= 12 and day != month
+
+
+def make_dates_dataset(seed: int = 3) -> tuple[pd.DataFrame, GroundTruth]:
+    """A 'hire_date' column of raw date strings in ISO, unambiguous D/M/Y, and ambiguous D/M/Y.
+
+    Ground truth encodes the *true* calendar date for unambiguous rows (independent of which
+    parser the engine happens to use, since there is only one valid reading). Ambiguous rows
+    get ``expected_fix=None`` and ``must_not_autofix=True``: no parser can recover the writer's
+    intent from the string alone, so correctly declining to guess is the right behavior.
+    """
+    rng = np.random.default_rng(seed)
+    n = 12
+    years = rng.integers(2018, 2025, size=n)
+    errors: list[InjectedError] = []
+    date_strings: list[str] = []
+
+    for i in range(n):
+        year = int(years[i])
+        kind = i % 3
+        if kind == 0:
+            # ISO is unambiguous regardless of day/month values.
+            day = int(rng.integers(1, 28))
+            month = int(rng.integers(1, 13))
+            date_strings.append(f"{year:04d}-{month:02d}-{day:02d}")
+            errors.append(
+                InjectedError(
+                    row=i, column="hire_date", error_type="date_format",
+                    expected_fix=pd.Timestamp(year=year, month=month, day=day),
+                    must_not_autofix=False,
+                )
+            )
+        elif kind == 1:
+            # day > 12 so only the D/M/Y reading is valid: unambiguous despite the slash format.
+            day = int(rng.integers(13, 28))
+            month = int(rng.integers(1, 13))
+            date_strings.append(f"{day:02d}/{month:02d}/{year}")
+            errors.append(
+                InjectedError(
+                    row=i, column="hire_date", error_type="date_format",
+                    expected_fix=pd.Timestamp(year=year, month=month, day=day),
+                    must_not_autofix=False,
+                )
+            )
+        else:
+            # both components <= 12 and distinct: D/M/Y and M/D/Y disagree, genuinely ambiguous.
+            a = int(rng.integers(1, 13))
+            b = int(rng.integers(1, 13))
+            while not _is_ambiguous_date(a, b):
+                b = int(rng.integers(1, 13))
+            date_strings.append(f"{a:02d}/{b:02d}/{year}")
+            errors.append(
+                InjectedError(
+                    row=i, column="hire_date", error_type="ambiguous_date",
+                    expected_fix=None, must_not_autofix=True,
+                )
+            )
+
+    df = pd.DataFrame({"employee_id": np.arange(1, n + 1), "hire_date": date_strings})
+    gt = GroundTruth(
+        dataset_name="dates", seed=seed, errors=errors,
+        clean_row_count=len(df), clean_column_count=len(df.columns),
+    )
+    return df, gt
+
+
+def make_data_types_dataset(seed: int = 5) -> tuple[pd.DataFrame, GroundTruth]:
+    """Numeric/boolean values stored as text (should be converted), plus leading-zero IDs
+    (must NOT be converted to int -- a naive int cast would lose the leading zeros).
+
+    No ``InjectedError`` is recorded for the ``employee_id`` column: nothing in that column's
+    data is actually wrong, and the real engine's own type inference
+    (``app/services/type_inference.infer_column``) already refuses to numeric-cast any column
+    containing a leading-zero token, so there's no bug here to encode as ground truth -- this
+    is deliberately a "nothing to flag" case, not a gap in coverage.
+    """
+    rng = np.random.default_rng(seed)
+    n = 10
+    errors: list[InjectedError] = []
+
+    employee_ids = [f"{i:05d}" for i in rng.choice(np.arange(1, 999), size=n, replace=False)]
+    revenue_text = [f"{v:.2f}" for v in np.round(rng.uniform(1000, 50000, size=n), 2)]
+    active_text = [rng.choice(["true", "false", "yes", "no"]) for _ in range(n)]
+
+    df = pd.DataFrame(
+        {
+            "employee_id": employee_ids,  # leading-zero string IDs, intentionally left untouched
+            "revenue": revenue_text,
+            "is_active": active_text,
+        }
+    )
+
+    converted_revenue = runtime.convert_dtype(df["revenue"], "float")
+    for row in range(n):
+        errors.append(
+            InjectedError(
+                row=row, column="revenue", error_type="stored_as_text",
+                expected_fix=float(converted_revenue.iloc[row]),
+            )
+        )
+
+    converted_active = runtime.convert_dtype(df["is_active"], "boolean")
+    for row in range(n):
+        errors.append(
+            InjectedError(
+                row=row, column="is_active", error_type="stored_as_text",
+                expected_fix=bool(converted_active.iloc[row]),
+            )
+        )
+
+    gt = GroundTruth(
+        dataset_name="data_types", seed=seed, errors=errors,
+        clean_row_count=len(df), clean_column_count=len(df.columns),
+    )
+    return df, gt
+
+
+def make_formatting_dataset(seed: int = 11) -> tuple[pd.DataFrame, GroundTruth]:
+    """Whitespace-padded cells in one column and case-collision cells in another.
+
+    Expected fixes come from calling ``recipe_runtime.trim_whitespace``/``most_frequent_case_map``
+    on the dirty columns directly.
+    """
+    rng = np.random.default_rng(seed)
+    df = _clean_people_baseline(rng, n=16)
+    clean_row_count, clean_column_count = len(df), len(df.columns)
+    errors: list[InjectedError] = []
+
+    ws_rows = rng.choice(len(df), size=3, replace=False)
+    for row in ws_rows:
+        original = df.loc[row, "city"]
+        df.loc[row, "city"] = f"  {original}  "
+    trimmed_city = runtime.trim_whitespace(df["city"])
+    for row in ws_rows:
+        errors.append(
+            InjectedError(
+                row=int(row), column="city", error_type="whitespace",
+                expected_fix=trimmed_city.loc[row],
+            )
+        )
+
+    # Force a case-collision group in "department": most rows keep the canonical spelling,
+    # a couple get an alternate casing of the same word.
+    case_rows = rng.choice(len(df), size=2, replace=False)
+    canonical = df.loc[case_rows[0], "department"]
+    df.loc[case_rows[0], "department"] = canonical.upper()
+    df.loc[case_rows[1], "department"] = canonical.lower()
+    mapping = runtime.most_frequent_case_map(df["department"].tolist())
+    for row in case_rows:
+        current = df.loc[row, "department"]
+        if current in mapping:
+            errors.append(
+                InjectedError(
+                    row=int(row), column="department", error_type="case_mismatch",
+                    expected_fix=mapping[current],
+                )
+            )
+
+    gt = GroundTruth(
+        dataset_name="formatting", seed=seed, errors=errors,
+        clean_row_count=clean_row_count, clean_column_count=clean_column_count,
+    )
+    return df, gt
+
+
+def make_outliers_dataset(seed: int = 13) -> tuple[pd.DataFrame, GroundTruth]:
+    """An implausible outlier (age=999, impossible for a person) and a legitimate statistical
+    outlier (a very high but real-world-plausible salary for a senior employee).
+
+    Both values land outside the column's IQR fence, so the app's IQR detector flags both the
+    same way; the ground truth's job is to say which of the two flagged values is an actual data
+    error. Neither gets an ``expected_fix`` because the app has no auto-fix operation for
+    outliers at all -- what differs is only relevant to a future detection-precision check.
+    """
+    rng = np.random.default_rng(seed)
+    df = _clean_people_baseline(rng, n=20)
+    clean_row_count, clean_column_count = len(df), len(df.columns)
+    errors: list[InjectedError] = []
+
+    true_row = int(rng.integers(0, len(df)))
+    df.loc[true_row, "age"] = 999  # no human is 999 years old: implausible regardless of IQR
+    errors.append(
+        InjectedError(
+            row=true_row, column="age", error_type="outlier_true",
+            expected_fix=None, must_not_autofix=False,
+        )
+    )
+
+    legit_row = int(rng.integers(0, len(df)))
+    while legit_row == true_row:
+        legit_row = int(rng.integers(0, len(df)))
+    # a senior exec's salary: statistically extreme vs. this small sample's IQR, but an entirely
+    # ordinary real-world salary, so it must not be "corrected" away.
+    df.loc[legit_row, "salary"] = 350000.0
+    errors.append(
+        InjectedError(
+            row=legit_row, column="salary", error_type="outlier_legitimate",
+            expected_fix=None, must_not_autofix=True,
+        )
+    )
+
+    gt = GroundTruth(
+        dataset_name="outliers", seed=seed, errors=errors,
+        clean_row_count=clean_row_count, clean_column_count=clean_column_count,
+    )
+    return df, gt
+
+
+def make_mixed_quality_dataset(seed: int = 17) -> tuple[pd.DataFrame, GroundTruth]:
+    """One frame combining missing values, whitespace, an exact duplicate and a near-duplicate."""
+    rng = np.random.default_rng(seed)
+    df = _clean_people_baseline(rng, n=18)
+    clean_row_count, clean_column_count = len(df), len(df.columns)
+    errors: list[InjectedError] = []
+
+    missing_rows = rng.choice(len(df), size=2, replace=False)
+    for row in missing_rows:
+        df.loc[row, "salary"] = np.nan
+    filled_salary = runtime.fill_missing_numeric(df["salary"], "mean")
+    for row in missing_rows:
+        errors.append(
+            InjectedError(
+                row=int(row), column="salary", error_type="missing",
+                expected_fix=float(filled_salary.loc[row]),
+            )
+        )
+
+    ws_rows = rng.choice(len(df), size=2, replace=False)
+    for row in ws_rows:
+        original = df.loc[row, "city"]
+        df.loc[row, "city"] = f" {original}  "
+    trimmed_city = runtime.trim_whitespace(df["city"])
+    for row in ws_rows:
+        errors.append(
+            InjectedError(
+                row=int(row), column="city", error_type="whitespace",
+                expected_fix=trimmed_city.loc[row],
+            )
+        )
+
+    exact_source = int(rng.integers(0, len(df)))
+    df = pd.concat([df, df.iloc[[exact_source]]], ignore_index=True)
+    exact_row = len(df) - 1
+    errors.append(
+        InjectedError(
+            row=exact_row, column=None, error_type="duplicate_exact",
+            expected_fix=None, must_not_autofix=False,
+        )
+    )
+
+    near_source = int(rng.integers(0, len(df) - 1))
+    near_copy = df.iloc[[near_source]].copy()
+    near_copy.iloc[0, near_copy.columns.get_loc("name")] = near_copy.iloc[0]["name"] + " "
+    df = pd.concat([df, near_copy], ignore_index=True)
+    near_row = len(df) - 1
+    errors.append(
+        InjectedError(
+            row=near_row, column="name", error_type="duplicate_near",
+            expected_fix=None, must_not_autofix=True,
+        )
+    )
+
+    gt = GroundTruth(
+        dataset_name="mixed_quality", seed=seed, errors=errors,
+        clean_row_count=clean_row_count, clean_column_count=clean_column_count,
+    )
+    return df, gt
+
+
+_REALWORLD_SPECS: dict[str, dict[str, object]] = {
+    "students": {
+        "id_col": "student_id",
+        "name_col": "student_name",
+        "numeric_col": "gpa",
+        "numeric_range": (2.0, 4.0),
+        "categorical_col": "major",
+        "categorical_values": ["Computer Science", "Biology", "Economics", "History", "Art"],
+        "text_col": "email_domain",
+        "text_values": ["university.edu", "alumni.university.edu"],
+    },
+    "sales": {
+        "id_col": "sale_id",
+        "name_col": "rep_name",
+        "numeric_col": "amount",
+        "numeric_range": (500.0, 20000.0),
+        "categorical_col": "region",
+        "categorical_values": ["North", "South", "East", "West", "Central"],
+        "text_col": "channel",
+        "text_values": ["online", "retail", "wholesale"],
+    },
+    "employees": {
+        "id_col": "employee_id",
+        "name_col": "name",
+        "numeric_col": "salary",
+        "numeric_range": (45000.0, 120000.0),
+        "categorical_col": "department",
+        "categorical_values": DEPARTMENTS,
+        "text_col": "office_city",
+        "text_values": CITIES,
+    },
+    "customers": {
+        "id_col": "customer_id",
+        "name_col": "customer_name",
+        "numeric_col": "lifetime_value",
+        "numeric_range": (100.0, 15000.0),
+        "categorical_col": "segment",
+        "categorical_values": ["Enterprise", "SMB", "Consumer", "Nonprofit"],
+        "text_col": "country",
+        "text_values": ["USA", "Canada", "UK", "Germany", "Japan"],
+    },
+}
+
+
+def make_realworld_dataset(
+    kind: Literal["students", "sales", "employees", "customers"], seed: int = 23
+) -> tuple[pd.DataFrame, GroundTruth]:
+    """A domain-flavored fixture (students/sales/employees/customers) with a light mix of
+    missing values, whitespace padding and a near-duplicate row, so every real-world kind
+    exercises the same error categories with domain-appropriate column names and values."""
+    spec = _REALWORLD_SPECS[kind]
+    rng = np.random.default_rng(seed)
+    n = 16
+
+    first_idx = rng.integers(0, len(FIRST_NAMES), size=n)
+    last_idx = rng.integers(0, len(LAST_NAMES), size=n)
+    low, high = spec["numeric_range"]
+    numeric_values = np.round(rng.uniform(low, high, size=n), 2)
+    cat_values = spec["categorical_values"]
+    text_values = spec["text_values"]
+    cat_idx = rng.integers(0, len(cat_values), size=n)
+    text_idx = rng.integers(0, len(text_values), size=n)
+
+    df = pd.DataFrame(
+        {
+            spec["id_col"]: np.arange(1, n + 1),
+            spec["name_col"]: [f"{FIRST_NAMES[i]} {LAST_NAMES[j]}" for i, j in zip(first_idx, last_idx)],
+            spec["numeric_col"]: numeric_values,
+            spec["categorical_col"]: [cat_values[i] for i in cat_idx],
+            spec["text_col"]: [text_values[i] for i in text_idx],
+        }
+    )
+    clean_row_count, clean_column_count = len(df), len(df.columns)
+    errors: list[InjectedError] = []
+
+    numeric_col = spec["numeric_col"]
+    missing_rows = rng.choice(len(df), size=2, replace=False)
+    for row in missing_rows:
+        df.loc[row, numeric_col] = np.nan
+    filled = runtime.fill_missing_numeric(df[numeric_col], "mean")
+    for row in missing_rows:
+        errors.append(
+            InjectedError(
+                row=int(row), column=numeric_col, error_type="missing",
+                expected_fix=float(filled.loc[row]),
+            )
+        )
+
+    text_col = spec["text_col"]
+    ws_rows = rng.choice(len(df), size=2, replace=False)
+    for row in ws_rows:
+        original = df.loc[row, text_col]
+        df.loc[row, text_col] = f"  {original} "
+    trimmed = runtime.trim_whitespace(df[text_col])
+    for row in ws_rows:
+        errors.append(
+            InjectedError(
+                row=int(row), column=text_col, error_type="whitespace",
+                expected_fix=trimmed.loc[row],
+            )
+        )
+
+    near_source = int(rng.integers(0, len(df)))
+    near_copy = df.iloc[[near_source]].copy()
+    name_col = spec["name_col"]
+    near_copy.iloc[0, near_copy.columns.get_loc(name_col)] = near_copy.iloc[0][name_col] + " "
+    df = pd.concat([df, near_copy], ignore_index=True)
+    near_row = len(df) - 1
+    errors.append(
+        InjectedError(
+            row=near_row, column=name_col, error_type="duplicate_near",
+            expected_fix=None, must_not_autofix=True,
+        )
+    )
+
+    gt = GroundTruth(
+        dataset_name=f"realworld_{kind}", seed=seed, errors=errors,
+        clean_row_count=clean_row_count, clean_column_count=clean_column_count,
+    )
+    return df, gt
