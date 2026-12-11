@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   AlertCircle,
   ArrowRight,
@@ -12,11 +13,11 @@ import {
   Lock,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   Trash2,
   UploadCloud,
   X,
 } from "lucide-react";
+import { FileTypeIcon } from "@/components/FileTypeIcon";
 import { HeroCleanupDemo } from "@/components/HeroCleanupDemo";
 import type { ExcelSheetInfo } from "@/types/upload";
 import { formatBytes, splitFilename } from "@/lib/api";
@@ -85,7 +86,6 @@ interface FileIntakeStageProps {
   onSelectFile: (file: File | null) => void;
   onClearError: () => void;
   onAnalyze: () => void;
-  onTrySample?: () => void;
   /** Excel only: the workbook's visible sheets (null until listed). */
   excelSheets?: ExcelSheetInfo[] | null;
   selectedSheet?: string | null;
@@ -106,7 +106,6 @@ export function FileIntakeStage({
   onSelectFile,
   onClearError,
   onAnalyze,
-  onTrySample,
   excelSheets = null,
   selectedSheet = null,
   sheetsLoading = false,
@@ -134,27 +133,37 @@ export function FileIntakeStage({
   const analyzeBtnRef = useRef<HTMLButtonElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [previewRows, setPreviewRows] = useState<string[][] | null>(null);
-  const [flightVector, setFlightVector] = useState<{ x: number; y: number }>({ x: 160, y: 56 });
+  // Where the file token starts (viewport px) and how far it flies.
+  const [flight, setFlight] = useState<{ left: number; top: number; x: number; y: number } | null>(null);
 
   useEffect(() => {
     setPreviewRows(null);
   }, [selectedFile]);
 
-  useEffect(() => {
+  // Measured before paint so the flight never starts toward a stale target and jumps mid-air.
+  useLayoutEffect(() => {
     if (!isLaunching) return;
     const source = fileTokenRef.current;
     if (!source) return;
     const sRect = source.getBoundingClientRect();
-    if (sRect.width > 0 && typeof window !== "undefined") {
-      const startX = sRect.left + Math.min(sRect.width, 220) / 2;
-      const startY = sRect.top + sRect.height / 2;
-      const targetX = window.innerWidth / 2;
-      const targetY = window.innerHeight / 2;
-      setFlightVector({
-        x: Math.round(targetX - startX),
-        y: Math.round(targetY - startY),
-      });
-    }
+    if (sRect.width === 0) return;
+    // Fly into the example card on the right when it is on screen; otherwise to the middle.
+    const target = document.querySelector<HTMLElement>("[data-launch-target]");
+    const tRect = target?.getBoundingClientRect();
+    const targetVisible =
+      tRect && tRect.width > 0 && tRect.left > sRect.right && tRect.top < window.innerHeight && tRect.bottom > 0;
+    const targetX = targetVisible ? tRect.left + tRect.width / 2 : window.innerWidth / 2;
+    const targetY = targetVisible
+      ? Math.min(Math.max(tRect.top + tRect.height / 2, 80), window.innerHeight - 80)
+      : window.innerHeight / 2;
+    const startX = sRect.left + Math.min(sRect.width, 220) / 2;
+    const startY = sRect.top + sRect.height / 2;
+    setFlight({
+      left: sRect.left,
+      top: sRect.top,
+      x: Math.round(targetX - startX),
+      y: Math.round(targetY - startY),
+    });
   }, [isLaunching]);
 
   const handleOpenPreview = async () => {
@@ -285,17 +294,6 @@ export function FileIntakeStage({
                 <FolderOpen className="size-4" aria-hidden="true" />
                 <span>Browse files</span>
               </button>
-
-              {onTrySample && (
-                <button
-                  type="button"
-                  onClick={onTrySample}
-                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 py-2 text-sm font-medium text-[var(--ink-primary)] transition-colors duration-200 hover:border-[var(--accent-ink)] hover:text-[var(--accent-ink)]"
-                >
-                  <Sparkles className="size-4" aria-hidden="true" />
-                  <span>Try a sample file</span>
-                </button>
-              )}
             </div>
 
             {onImportSheetLink && (
@@ -366,9 +364,9 @@ export function FileIntakeStage({
                 >
                   <div
                     aria-hidden="true"
-                    className="flex size-11 shrink-0 items-center justify-center rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--accent-ink)] shadow-2xs"
+                    className="flex size-11 shrink-0 items-center justify-center rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xs"
                   >
-                    {isPdf ? <FileText className="size-5" /> : <FileSpreadsheet className="size-5" />}
+                    <FileTypeIcon name={selectedFile.name} className="size-7" />
                   </div>
                   <div className="min-w-0 flex-1">
                     {nameParts && (
@@ -423,70 +421,37 @@ export function FileIntakeStage({
                   </div>
                 )}
 
-                {isLaunching && (
-                  <>
+                {isLaunching &&
+                  flight &&
+                  createPortal(
                     <div
                       aria-hidden="true"
+                      className="pointer-events-none fixed z-50"
                       style={
                         {
-                          "--flight-x": `${flightVector.x}px`,
-                          "--flight-y": `${flightVector.y}px`,
+                          left: flight.left,
+                          top: flight.top,
+                          "--flight-x": `${flight.x}px`,
+                          "--flight-y": `${flight.y}px`,
                         } as React.CSSProperties
                       }
-                      className="launch-flight-trail absolute left-4 top-3 z-10 h-6 w-28 rounded-full bg-gradient-to-r from-[#0071e3]/0 via-[#0071e3]/25 to-[#0071e3]/0 blur-sm"
-                    />
-                    <span
-                      aria-hidden="true"
-                      style={
-                        {
-                          "--flight-x": `${flightVector.x}px`,
-                          "--flight-y": `${flightVector.y}px`,
-                        } as React.CSSProperties
-                      }
-                      className="launch-particle launch-particle-1 absolute left-6 top-2 z-10 size-1.5 rounded-full bg-[#0071e3]/70"
-                    />
-                    <span
-                      aria-hidden="true"
-                      style={
-                        {
-                          "--flight-x": `${flightVector.x}px`,
-                          "--flight-y": `${flightVector.y}px`,
-                        } as React.CSSProperties
-                      }
-                      className="launch-particle launch-particle-2 absolute left-8 top-4 z-10 size-1 rounded-full bg-[#38bdf8]/80"
-                    />
-                    <span
-                      aria-hidden="true"
-                      style={
-                        {
-                          "--flight-x": `${flightVector.x}px`,
-                          "--flight-y": `${flightVector.y}px`,
-                        } as React.CSSProperties
-                      }
-                      className="launch-particle launch-particle-3 absolute left-5 top-5 z-10 size-1.5 rounded-full bg-[#0071e3]/50"
-                    />
-                    <div
-                      aria-hidden="true"
-                      style={
-                        {
-                          "--flight-x": `${flightVector.x}px`,
-                          "--flight-y": `${flightVector.y}px`,
-                        } as React.CSSProperties
-                      }
-                      className="launch-file-flight absolute left-0 top-0 z-20 flex max-w-[240px] items-center gap-2.5 rounded-2xl border border-[#0071e3]/30 bg-[var(--bg-surface)] px-3 py-2 shadow-[0_18px_38px_-10px_rgba(0,113,227,0.38)]"
                     >
-                      <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#0071e3]/10 text-[var(--accent-ink)]">
-                        {isPdf ? <FileText className="size-4" /> : <FileSpreadsheet className="size-4" />}
-                      </span>
-                      {nameParts && (
-                        <span className="filename text-xs font-semibold text-[var(--ink-primary)]">
-                          <span>{nameParts.stem}</span>
-                          {nameParts.ext}
-                        </span>
-                      )}
-                    </div>
-                  </>
-                )}
+                      <div className="launch-flight-trail absolute left-4 top-3 h-6 w-28 rounded-full bg-gradient-to-r from-[#0071e3]/0 via-[#0071e3]/30 to-[#0071e3]/0" />
+                      <span className="launch-particle launch-particle-1 absolute left-6 top-2 size-1.5 rounded-full bg-[#0071e3]/70" />
+                      <span className="launch-particle launch-particle-2 absolute left-8 top-4 size-1 rounded-full bg-[#38bdf8]/80" />
+                      <span className="launch-particle launch-particle-3 absolute left-5 top-5 size-1.5 rounded-full bg-[#0071e3]/50" />
+                      <div className="launch-file-flight absolute left-0 top-0 flex max-w-[240px] items-center gap-2.5 rounded-2xl border border-[#0071e3]/30 bg-[var(--bg-surface)] px-3 py-2 shadow-[0_18px_38px_-10px_rgba(0,113,227,0.38)]">
+                        <FileTypeIcon name={selectedFile.name} className="size-7 shrink-0" />
+                        {nameParts && (
+                          <span className="filename whitespace-nowrap text-xs font-semibold text-[var(--ink-primary)]">
+                            <span>{nameParts.stem}</span>
+                            {nameParts.ext}
+                          </span>
+                        )}
+                      </div>
+                    </div>,
+                    document.body
+                  )}
               </div>
 
               <div

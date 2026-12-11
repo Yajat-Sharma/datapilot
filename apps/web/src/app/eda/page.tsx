@@ -9,7 +9,6 @@ import {
   ArrowLeft,
   ChevronDown,
   Download,
-  FileSpreadsheet,
   SlidersHorizontal,
 } from "lucide-react";
 import { Navbar, type ApiHealthState } from "@/components/Navbar";
@@ -25,6 +24,8 @@ import {
 import { DetailedNotes, InsightsSummary } from "@/components/eda/InsightsSummary";
 import { getLatestDatasetId } from "@/lib/recentAnalyses";
 import type { EdaReportResponse } from "@/types/eda";
+import { FileTypeIcon } from "@/components/FileTypeIcon";
+import { SiteFooter } from "@/components/SiteFooter";
 
 // ── Lazy-load heavy sections so the initial JS bundle stays small ──────────
 const SectionSkeleton = () => (
@@ -175,7 +176,7 @@ function EdaWorkspace() {
           {edaReport && filenameParts && (
             <div className="flex flex-wrap items-center gap-2.5">
               <div className="flex items-center gap-2.5 rounded-2xl border border-black/8 bg-white px-4 py-2 shadow-2xs">
-                <FileSpreadsheet className="size-4 text-[#0071e3]" aria-hidden="true" />
+                <FileTypeIcon name={`${filenameParts.stem}${filenameParts.ext}`} className="size-5 shrink-0" />
                 <span className="filename max-w-xs text-sm font-medium text-[#1d1d1f]">
                   <span>{filenameParts.stem}</span>
                   {filenameParts.ext}
@@ -358,6 +359,7 @@ function EdaWorkspace() {
           </div>
         )}
       </main>
+      <SiteFooter />
     </div>
   );
 }

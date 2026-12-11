@@ -148,6 +148,15 @@ export interface CleaningDiffSummary {
   column_drift?: ColumnDriftMetric[];
 }
 
+/** One page of a file's rows, for the "Preview cleaned file" window. */
+export interface DatasetRowsResponse {
+  dataset_id: string;
+  columns: string[];
+  rows: Record<string, CellValue>[];
+  offset: number;
+  total_rows: number;
+}
+
 export interface AutoCleanResponse {
   dataset_id: string;
   filename: string;

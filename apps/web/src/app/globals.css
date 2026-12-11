@@ -4,17 +4,17 @@
   color-scheme: light dark;
 
   --bg-canvas-light: #f5f5f7;
-  --bg-canvas-dark: #0b0b0d;
+  --bg-canvas-dark: #0a0a0a;
   --bg-surface-light: #ffffff;
-  --bg-surface-dark: #161618;
+  --bg-surface-dark: #141414;
   --bg-subtle-light: #fbfbfd;
-  --bg-subtle-dark: #1f1f23;
+  --bg-subtle-dark: #1b1b1b;
   --ink-primary-light: #1d1d1f;
   --ink-primary-dark: #f5f5f7;
   --ink-secondary-light: #6e6e73;
   --ink-secondary-dark: #a1a1a6;
   --header-bg-light: rgba(251, 251, 253, 0.82);
-  --header-bg-dark: rgba(22, 22, 24, 0.82);
+  --header-bg-dark: rgba(14, 14, 14, 0.82);
   --ink-tertiary-light: #86868b;
   --ink-tertiary-dark: #8e8e93;
   /* Accent for text and links: the brand blue is too dark to read on dark surfaces. */
@@ -408,10 +408,24 @@ body {
   background: rgba(0, 0, 0, 0.05);
 }
 
-/* Phones: a small next-step pill floats up near the end of the page. */
+/* Wide screens: the next step waits in the bottom-right corner the whole time. */
 .next-step-bar {
-  display: none;
+  position: fixed;
+  inset-inline-end: 1.5rem;
+  inset-block-end: 1.5rem;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem;
+  border-radius: 9999px;
+  border: 1px solid var(--border-hairline);
+  background: var(--header-bg);
+  backdrop-filter: saturate(180%) blur(20px);
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.35);
 }
+
+/* Phones: a small next-step pill floats up near the end of the page. */
 
 @media (width < 48rem) {
   .header-inner {
@@ -476,6 +490,10 @@ body {
 
 .next-step-back.is-placeholder {
   display: none;
+}
+
+.next-step-go:hover {
+  opacity: 0.88;
 }
 
 .next-step-go {
@@ -986,9 +1004,12 @@ progress.loading-spinner:indeterminate {
       scale(0.92) rotateX(3deg) rotateY(4deg) rotateZ(2deg);
     opacity: 0.96;
   }
-  /* Stage B end (850ms): arrive at viewport center and morph into processing symbol */
+  /* Stage B end (850ms): land on the example card and fade into it */
+  88% {
+    opacity: 0.9;
+  }
   100% {
-    transform: perspective(900px) translate3d(var(--flight-x, 120px), var(--flight-y, -40px), 0) scale(0.42)
+    transform: perspective(900px) translate3d(var(--flight-x, 120px), var(--flight-y, -40px), 0) scale(0.5)
       rotateX(0deg) rotateY(0deg) rotateZ(0deg);
     opacity: 0;
   }
@@ -1165,9 +1186,9 @@ progress.loading-spinner:indeterminate {
     color-mix(in oklab, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.07) calc(var(--tg-lit) * 100%));
   background: linear-gradient(
     135deg,
-    color-mix(in oklab, #f6f7f9, #2b2e36 calc(var(--tg-lit) * 100%)) 0%,
-    color-mix(in oklab, #dcdee3, #1c1e24 calc(var(--tg-lit) * 100%)) 55%,
-    color-mix(in oklab, #c4c7ce, #121318 calc(var(--tg-lit) * 100%)) 100%
+    color-mix(in oklab, #f6f7f9, #2b2b2b calc(var(--tg-lit) * 100%)) 0%,
+    color-mix(in oklab, #dcdee3, #1d1d1d calc(var(--tg-lit) * 100%)) 55%,
+    color-mix(in oklab, #c4c7ce, #131313 calc(var(--tg-lit) * 100%)) 100%
   );
   box-shadow:
     /* light theme: bright inner rims on the top-left and bottom-right edges */
@@ -1271,6 +1292,11 @@ progress.loading-spinner:indeterminate {
   }
 }
 
+/* Theme switch: no transitions for the frame the colours flip (see ThemeToggle). */
+.theme-switching *:not(.theme-toggle, .theme-toggle *) {
+  transition: none !important;
+}
+
 /* ── Dark mode surface & ink adaptation for Tailwind utility classes ──── */
 :root:has(> head > meta[name="color-scheme"][content="dark"]) {
   & .bg-white {
@@ -1282,7 +1308,7 @@ progress.loading-spinner:indeterminate {
   }
   & .bg-\[\#f5f5f7\],
   & .bg-\[\#f5f5f7\]\/80 {
-    background-color: #26262b;
+    background-color: #232323;
   }
   & .bg-\[\#f0f7ff\] {
     background-color: rgba(0, 113, 227, 0.16);
@@ -1304,10 +1330,10 @@ progress.loading-spinner:indeterminate {
     border-color: var(--border-hairline);
   }
   & .hover\:bg-\[\#f5f5f7\]:hover {
-    background-color: #2c2c32;
+    background-color: #2a2a2a;
   }
   & .csv-preview-table th {
-    background-color: #1f1f23;
+    background-color: #1b1b1b;
     color: var(--ink-secondary);
     border-color: var(--border-hairline);
   }
@@ -1331,7 +1357,7 @@ progress.loading-spinner:indeterminate {
     }
     & .bg-\[\#f5f5f7\],
     & .bg-\[\#f5f5f7\]\/80 {
-      background-color: #26262b;
+      background-color: #232323;
     }
     & .bg-\[\#f0f7ff\] {
       background-color: rgba(0, 113, 227, 0.16);
@@ -1353,10 +1379,10 @@ progress.loading-spinner:indeterminate {
       border-color: var(--border-hairline);
     }
     & .hover\:bg-\[\#f5f5f7\]:hover {
-      background-color: #2c2c32;
+      background-color: #2a2a2a;
     }
     & .csv-preview-table th {
-      background-color: #1f1f23;
+      background-color: #1b1b1b;
       color: var(--ink-secondary);
       border-color: var(--border-hairline);
     }
@@ -1373,12 +1399,12 @@ progress.loading-spinner:indeterminate {
 /* ── Home hero: spreadsheet grid paper behind the cleanup demo ───────── */
 .hero-stage {
   background:
-    radial-gradient(120% 80% at 50% 0%, var(--accent-soft), transparent 70%),
+    radial-gradient(120% 80% at 50% 0%, light-dark(var(--accent-soft-light), rgba(255, 255, 255, 0.04)), transparent 70%),
     var(--bg-subtle);
 }
 
 .hero-demo-paper {
-  --grid-line: light-dark(rgba(0, 113, 227, 0.09), rgba(77, 163, 255, 0.12));
+  --grid-line: light-dark(rgba(0, 113, 227, 0.09), rgba(255, 255, 255, 0.06));
   background-image:
     linear-gradient(var(--grid-line) 1px, transparent 1px),
     linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
@@ -1613,5 +1639,50 @@ progress.loading-spinner:indeterminate {
       0 1px 2px rgba(0, 60, 140, 0.25),
       0 10px 26px -6px rgba(0, 113, 227, 0.7),
       0 0 0 7px rgba(0, 113, 227, 0);
+  }
+}
+
+/* ── Print / "Save as PDF" (Dashboard → Download PDF) ─────────────────── */
+@media print {
+  @page {
+    margin: 12mm;
+  }
+
+  .site-header,
+  .next-step-bar,
+  footer,
+  .print-hidden,
+  nextjs-portal {
+    display: none !important;
+  }
+
+  html,
+  body,
+  .bg-\[var\(--bg-canvas\)\] {
+    background: #fff !important;
+  }
+
+  /* Charts are drawn at screen width; scale them down to the page instead of cutting them off. */
+  /* Charts are drawn at screen width; keep them inside their card on the narrower page. */
+  .recharts-responsive-container {
+    overflow: hidden;
+  }
+
+  body:has(.next-step-bar) {
+    padding-block-end: 0 !important;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    box-shadow: none !important;
+    animation: none !important;
+    transition: none !important;
+  }
+
+  section,
+  figure,
+  .recharts-wrapper {
+    break-inside: avoid;
   }
 }

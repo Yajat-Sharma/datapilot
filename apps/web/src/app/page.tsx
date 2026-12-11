@@ -32,7 +32,6 @@ import {
   saveRecentAnalysis,
 } from "@/lib/recentAnalyses";
 import type { ExcelSheetInfo, RecentAnalysisRecord } from "@/types/upload";
-import { createSampleCsvFile } from "@/lib/sampleData";
 import { planUploadLimit, useAccount } from "@/lib/account";
 import { SiteFooter } from "@/components/SiteFooter";
 
@@ -200,12 +199,6 @@ export default function HomePage() {
     uploadedRef.current = null;
     setSelectedFile(file);
     if (isExcelName(file.name)) loadExcelSheets(file);
-  };
-
-  const handleTrySample = () => {
-    setIsProcessing(false);
-    setProcessingError(null);
-    handleSelectFile(createSampleCsvFile());
   };
 
   const runAnalysisPipeline = async (
@@ -395,7 +388,6 @@ export default function HomePage() {
             onSelectFile={handleSelectFile}
             onClearError={() => setIntakeError(null)}
             onAnalyze={handleAnalyzeWithLaunch}
-            onTrySample={handleTrySample}
             excelSheets={excelSheets}
             selectedSheet={selectedSheet}
             sheetsLoading={sheetsLoading}

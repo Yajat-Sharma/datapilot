@@ -7,7 +7,6 @@ import {
   BarChart3,
   ChevronDown,
   Compass,
-  FileSpreadsheet,
   FileText,
   ShieldCheck,
   SlidersHorizontal,
@@ -17,6 +16,7 @@ import { SaveMonthlyCheckCard } from "@/components/monthly/SaveMonthlyCheckCard"
 import { formatBytes, splitFilename } from "@/lib/api";
 import type { DatasetStateResponse } from "@/types/quality";
 import type { PdfUploadResponse } from "@/types/upload";
+import { FileTypeIcon } from "@/components/FileTypeIcon";
 
 interface ActionChoiceViewProps {
   datasetState: DatasetStateResponse | null;
@@ -108,7 +108,7 @@ export function ActionChoiceView({ datasetState, pdfOnlyResult }: ActionChoiceVi
       {/* Calm Dataset Summary Pill */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-black/8 bg-white px-5 py-3.5 shadow-2xs">
         <div className="flex min-w-0 items-center gap-3">
-          <FileSpreadsheet className="size-5 shrink-0 text-[#0071e3]" aria-hidden="true" />
+          <FileTypeIcon name={`${stem}${ext}`} className="size-6 shrink-0" />
           <div className="min-w-0">
             <p className="filename text-sm font-semibold text-[#1d1d1f]">
               <span>{stem}</span>

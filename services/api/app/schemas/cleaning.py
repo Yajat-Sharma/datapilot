@@ -108,6 +108,16 @@ class CleaningDiffSummary(BaseModel):
     column_drift: list[ColumnDriftMetric] = Field(default_factory=list)
 
 
+class DatasetRowsResponse(BaseModel):
+    """One page of a file's rows, for previewing it without downloading."""
+
+    dataset_id: str
+    columns: list[str]
+    rows: list[dict[str, CellValue]]
+    offset: int = Field(ge=0)
+    total_rows: int = Field(ge=0)
+
+
 class AutoCleanResponse(BaseModel):
     """Summary of the one-click cleaned file: every suggested fix applied to the original upload."""
 

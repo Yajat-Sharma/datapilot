@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { ArrowRight, Columns3, FileSpreadsheet, HardDrive, Rows3 } from "lucide-react";
+import { ArrowRight, Columns3, HardDrive, Rows3 } from "lucide-react";
 import { formatBytes, splitFilename } from "@/lib/api";
 import type { CellValue, UploadPreviewResponse } from "@/types/upload";
+import { FileTypeIcon } from "@/components/FileTypeIcon";
 
 interface UploadResultViewProps {
   result: UploadPreviewResponse;
@@ -34,7 +35,7 @@ export function UploadResultView({ result }: UploadResultViewProps) {
             id="result-heading"
             className="mt-1 flex items-center gap-2 text-xl font-semibold tracking-tight text-[#1d1d1f]"
           >
-            <FileSpreadsheet className="size-5 shrink-0 text-[#0071e3]" aria-hidden="true" />
+            <FileTypeIcon name={`${stem}${ext}`} className="size-6 shrink-0" />
             <span className="filename">
               <span>{stem}</span>
               {ext}

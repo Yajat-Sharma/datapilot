@@ -211,6 +211,17 @@ function mockApi(overrides: { state?: object; autoClean?: object } = {}) {
     const url = typeof input === "string" ? input : input instanceof Request ? input.url : String(input);
     const json = (body: object) => new Response(JSON.stringify(body), { status: 200 });
     if (url.includes("/health")) return json(HEALTH);
+    if (url.includes("/rows?"))
+      return json({
+        dataset_id: "ds-test-123",
+        columns: ["region", "revenue"],
+        rows: [
+          { region: "West", revenue: 100 },
+          { region: "East", revenue: 125 },
+        ],
+        offset: 0,
+        total_rows: 2,
+      });
     if (url.includes("/auto-clean")) return json(autoClean);
     if (url.includes("/clean/preview")) return json({ ...APPLIED, is_preview: true, current_version: 0 });
     if (url.includes("/clean/apply")) return json(APPLIED);
@@ -250,9 +261,14 @@ describe("Clean My Data page", () => {
     expect(within(main).queryByRole("link", { name: /Quality Checks/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/Score Breakdown/i)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /^Preview$/i }));
+    // The whole cleaned file can be looked through before downloading it.
+    fireEvent.click(screen.getByRole("button", { name: /Preview cleaned file/i }));
+    expect(await screen.findByRole("columnheader", { name: "revenue" })).toBeInTheDocument();
+    expect(screen.getByText("East")).toBeInTheDocument();
+    expect(screen.getByText(/Showing 2 of 2 rows/i)).toBeInTheDocument();
     expect(screen.getByText(/Filled 1 missing cell\(s\) in revenue using median/i)).toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: "revenue" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Close preview/i }));
+    expect(screen.queryByRole("columnheader", { name: "revenue" })).not.toBeInTheDocument();
   });
 
   it("offers a cleaned PDF when the upload was a PDF", async () => {

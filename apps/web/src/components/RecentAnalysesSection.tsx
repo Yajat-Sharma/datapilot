@@ -1,6 +1,7 @@
-import { Clock, FileSpreadsheet, Trash2 } from "lucide-react";
+import { Clock, Trash2 } from "lucide-react";
 import { formatBytes, splitFilename } from "@/lib/api";
 import type { RecentAnalysisRecord } from "@/types/upload";
+import { FileTypeIcon } from "@/components/FileTypeIcon";
 
 interface RecentAnalysesSectionProps {
   items: RecentAnalysisRecord[];
@@ -75,10 +76,7 @@ export function RecentAnalysesSection({
                   }`}
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <FileSpreadsheet
-                      className="size-4 shrink-0 text-[var(--accent-ink)]"
-                      aria-hidden="true"
-                    />
+                    <FileTypeIcon name={`${stem}${ext}`} className="size-5 shrink-0" />
                     <div className="min-w-0 flex-1">
                       <span className="filename text-sm font-medium text-[var(--ink-primary)]">
                         <span>{stem}</span>

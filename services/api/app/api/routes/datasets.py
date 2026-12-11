@@ -19,6 +19,7 @@ from app.schemas.cleaning import (
     CleaningRecipeResponse,
     CleaningRequest,
     CleaningResponse,
+    DatasetRowsResponse,
     DatasetStateResponse,
 )
 from app.schemas.profiling import DatasetProfileReport
@@ -307,6 +308,30 @@ def get_auto_clean(
         fixes=fixes,
         after_columns=[str(c) for c in result.df.columns.tolist()],
         after_preview_rows=dataframe_to_preview_rows(result.df, limit=settings.preview_row_limit),
+    )
+
+
+@router.get("/{dataset_id}/rows", response_model=DatasetRowsResponse)
+def get_dataset_rows(
+    dataset_id: str,
+    which: Literal["auto_clean", "current"] = Query(
+        default="auto_clean",
+        description="auto_clean: the one-click cleaned file. current: the file as it stands after your own edits.",
+    ),
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=200),
+    store: DatasetStore = Depends(get_dataset_store),
+) -> DatasetRowsResponse:
+    """A page of rows from the cleaned file, so people can look through it before downloading."""
+    session = store.get_session(dataset_id)
+    df = build_auto_clean(session).df if which == "auto_clean" else session.current_snapshot.df
+    page = df.iloc[offset : offset + limit]
+    return DatasetRowsResponse(
+        dataset_id=session.dataset_id,
+        columns=[str(c) for c in df.columns.tolist()],
+        rows=dataframe_to_preview_rows(page, limit=limit),
+        offset=offset,
+        total_rows=int(df.shape[0]),
     )
 
 

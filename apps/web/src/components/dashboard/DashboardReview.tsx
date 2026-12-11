@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Check, ChevronDown, Info, LoaderCircle, ShieldCheck, Sparkles } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, Copy, Info, LoaderCircle, ShieldCheck, Sparkles } from "lucide-react";
 import { ApiError, requestDashboardReview, type EdaSource } from "@/lib/api";
 import type { DashboardReviewResponse } from "@/types/eda";
 
@@ -28,6 +28,7 @@ export function DashboardReview({ datasetId, source, metric, groupBy }: Dashboar
   const [reviewedKey, setReviewedKey] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
   const focusKey = `${metric ?? ""}|${groupBy ?? ""}`;
@@ -50,6 +51,17 @@ export function DashboardReview({ datasetId, source, metric, groupBy }: Dashboar
       setError(err instanceof ApiError ? err.message : "Something went wrong. Try again.");
     } finally {
       if (abortRef.current === controller) setLoading(false);
+    }
+  }
+
+  async function copySharedSummary() {
+    if (!result) return;
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(result.shared_summary, null, 2));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
     }
   }
 
@@ -186,27 +198,31 @@ export function DashboardReview({ datasetId, source, metric, groupBy }: Dashboar
 
       <details className="group mt-4 text-sm">
         <summary className="inline-flex cursor-pointer list-none items-center gap-1 font-medium text-[#0071e3] [&::-webkit-details-marker]:hidden">
-          {aiDone ? "See exactly what was shared" : result ? "See what would be shared" : "What gets shared"}
+          {aiDone ? "What was shared" : "What gets shared"}
           <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden="true" />
         </summary>
-        {result ? (
-          <pre className="mt-3 max-h-72 overflow-auto rounded-2xl bg-[#f5f5f7] p-3 text-xs leading-relaxed text-[#1d1d1f]">
-            {JSON.stringify(result.shared_summary, null, 2)}
-          </pre>
-        ) : (
-          <ul className="mt-3 grid gap-1.5 text-[#6e6e73] sm:grid-cols-2">
-            {SENT_ITEMS.map((item) => (
-              <li key={item} className="flex items-start gap-2">
-                <Check className="mt-0.5 size-3.5 shrink-0 text-[#6e6e73]" aria-hidden="true" />
-                {item}
-              </li>
-            ))}
-            <li className="flex items-start gap-2 sm:col-span-2">
-              <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-              Never sent: rows from your file, ID columns, or columns where most values are different, like names
-              or emails.
+        <ul className="mt-3 grid gap-1.5 text-[#6e6e73] sm:grid-cols-2">
+          {SENT_ITEMS.map((item) => (
+            <li key={item} className="flex items-start gap-2">
+              <Check className="mt-0.5 size-3.5 shrink-0 text-[#6e6e73]" aria-hidden="true" />
+              {item}
             </li>
-          </ul>
+          ))}
+          <li className="flex items-start gap-2 sm:col-span-2">
+            <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            Never sent: rows from your file, ID columns, or columns where most values are different, like names
+            or emails.
+          </li>
+        </ul>
+        {result && (
+          <button
+            type="button"
+            onClick={copySharedSummary}
+            className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-black/10 px-3.5 py-1.5 text-xs font-medium text-[#1d1d1f] transition hover:border-black/20"
+          >
+            {copied ? <Check className="size-3.5" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
+            <span aria-live="polite">{copied ? "Copied" : aiDone ? "Copy exactly what was shared" : "Copy what would be shared"}</span>
+          </button>
         )}
       </details>
     </section>

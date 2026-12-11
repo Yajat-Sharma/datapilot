@@ -8,7 +8,6 @@ import {
   ArrowLeft,
   Download,
   Edit3,
-  FileSpreadsheet,
   Play,
   Plus,
   ShieldCheck,
@@ -46,6 +45,8 @@ import type {
   DataContractBase,
 } from "@/types/contracts";
 import type { DatasetStateResponse } from "@/types/quality";
+import { FileTypeIcon } from "@/components/FileTypeIcon";
+import { SiteFooter } from "@/components/SiteFooter";
 
 function triggerJsonDownload(data: unknown, filename: string) {
   const blob = new Blob([JSON.stringify(data, null, 2)], {
@@ -352,7 +353,7 @@ function ChecksWorkspace() {
 
           {datasetState && filenameParts && (
             <div className="flex items-center gap-2.5 rounded-2xl border border-black/8 bg-white px-4 py-2 shadow-2xs">
-              <FileSpreadsheet className="size-4 text-[#0071e3]" aria-hidden="true" />
+              <FileTypeIcon name={`${filenameParts.stem}${filenameParts.ext}`} className="size-5 shrink-0" />
               <span className="filename max-w-xs text-sm font-medium text-[#1d1d1f]">
                 <span>{filenameParts.stem}</span>
                 {filenameParts.ext}
@@ -565,6 +566,7 @@ function ChecksWorkspace() {
           </div>
         )}
       </main>
+      <SiteFooter />
     </div>
   );
 }

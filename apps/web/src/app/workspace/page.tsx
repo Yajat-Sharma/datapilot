@@ -11,6 +11,7 @@ import { getLatestDatasetId, removeRecentAnalysis } from "@/lib/recentAnalyses";
 import { PDF_SESSION_STORAGE_KEY } from "@/app/page";
 import type { DatasetStateResponse } from "@/types/quality";
 import type { PdfUploadResponse } from "@/types/upload";
+import { SiteFooter } from "@/components/SiteFooter";
 
 function WorkspaceContent() {
   const searchParams = useSearchParams();
@@ -203,6 +204,7 @@ function WorkspaceContent() {
           </div>
         )}
       </main>
+      <SiteFooter />
     </div>
   );
 }

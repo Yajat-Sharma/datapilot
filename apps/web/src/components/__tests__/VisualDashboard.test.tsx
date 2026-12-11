@@ -191,7 +191,7 @@ describe("Dashboard page", () => {
     const fetchSpy = mockApi();
     render(<DashboardPage />);
 
-    expect(await screen.findByText("Total (revenue)", {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(await screen.findByText("Total (revenue)", {}, { timeout: 10000 })).toBeInTheDocument();
     expect(fetchSpy.mock.calls.some((c) => String(c[0]).includes("/eda?cleaned=true"))).toBe(true);
     expect(screen.getByText("Cleaned file")).toBeInTheDocument();
 

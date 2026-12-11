@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, ChevronRight, Ellipsis, Layers, Plus } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronRight, Ellipsis, Plus } from "lucide-react";
+import { BrandMark } from "@/components/BrandMark";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { AccountNav } from "@/components/account/AccountNav";
 
@@ -66,6 +67,26 @@ export function Navbar({
   const showStepBar = variant !== "minimal" && Boolean(activeDatasetId) && currentStep >= 0;
   // ...and it only slides in once someone is close to the end of the page (or the page is short).
   const [nearEnd, setNearEnd] = useState(false);
+  // A health check that takes a while means the hosted server is waking from sleep.
+  const [slowCheck, setSlowCheck] = useState(false);
+
+  useEffect(() => {
+    if (apiHealth !== "checking") return;
+    const timer = window.setTimeout(() => setSlowCheck(true), 2500);
+    return () => window.clearTimeout(timer);
+  }, [apiHealth]);
+  // On wider screens it has room in the corner, so it stays in view the whole time.
+  const [isWide, setIsWide] = useState(false);
+  const stepBarVisible = nearEnd || isWide;
+
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia("(width >= 48rem)");
+    const sync = () => setIsWide(query.matches);
+    sync();
+    query.addEventListener("change", sync);
+    return () => query.removeEventListener("change", sync);
+  }, []);
 
   useEffect(() => {
     if (!showStepBar) return;
@@ -141,12 +162,7 @@ export function Navbar({
       href="/"
       className="inline-flex items-center gap-2.5 text-[15px] font-semibold tracking-tight text-[#1d1d1f] no-underline"
     >
-      <span
-        className="inline-flex size-8 items-center justify-center rounded-xl bg-[#1d1d1f] text-white shadow-2xs"
-        aria-hidden="true"
-      >
-        <Layers className="size-4" />
-      </span>
+      <BrandMark className="size-8 shrink-0 rounded-xl shadow-2xs" />
       <span>DataPilot</span>
     </Link>
   );
@@ -199,6 +215,16 @@ export function Navbar({
               })}
             </ol>
           </nav>
+
+          {apiHealth === "checking" && slowCheck && (
+            <span
+              role="status"
+              className="offline-pill inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800"
+            >
+              <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-amber-500 motion-reduce:animate-none" />
+              <span className="offline-text">Waking up the server…</span>
+            </span>
+          )}
 
           {apiHealth === "offline" && (
             <span
@@ -256,8 +282,8 @@ export function Navbar({
         <nav
           className="next-step-bar"
           aria-label="Next step"
-          data-visible={nearEnd ? "true" : "false"}
-          inert={!nearEnd}
+          data-visible={stepBarVisible ? "true" : "false"}
+          inert={!stepBarVisible}
         >
           {previous ? (
             <Link href={previous.href} className="next-step-back" aria-label={`Back to ${previous.label}`}>
