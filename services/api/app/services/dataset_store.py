@@ -52,6 +52,9 @@ class DatasetSession:
     auto_clean_cache: object | None = None
     # Size of the auto-clean table, measured the first time the store needs it.
     auto_clean_bytes: int | None = None
+    # Cell-level diffs for the cleaned-file preview (see app.services.row_diff), keyed by which
+    # file and version they describe; only the latest per file is kept.
+    row_diff_cache: dict[str, tuple[object, object]] = field(default_factory=dict)
 
     @property
     def current_snapshot(self) -> DatasetSnapshot:

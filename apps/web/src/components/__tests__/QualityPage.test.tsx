@@ -165,6 +165,24 @@ const AUTO_CLEAN = {
     quality_score_after: 96.2,
   },
   fixes: ["Removed 1 duplicate row(s)", "Filled 1 missing cell(s) in revenue using median"],
+  steps: [
+    {
+      index: 0,
+      operation: { operation_type: "remove_duplicates", columns: [] },
+      description: "Removed 1 duplicate row(s)",
+      cells_changed: 0,
+      rows_removed: 1,
+      columns_removed: 0,
+    },
+    {
+      index: 1,
+      operation: { operation_type: "fill_missing_numeric", columns: ["revenue"], strategy: "median" },
+      description: "Filled 1 missing cell(s) in revenue using median",
+      cells_changed: 1,
+      rows_removed: 0,
+      columns_removed: 0,
+    },
+  ],
   after_columns: ["region", "revenue"],
   after_preview_rows: [
     { region: "West", revenue: 100 },
@@ -197,6 +215,24 @@ const APPLIED = {
   ],
 };
 
+const AUTO_APPLIED = {
+  ...APPLIED,
+  diff: { ...DUP_DIFF, operations_applied: [AUTO_CLEAN.diff.operations_applied[0]] },
+  history: [
+    ...MOCK_STATE.history,
+    {
+      version: 1,
+      label: "Applied 1 safe fix",
+      created_at: "2026-11-28T10:01:00Z",
+      row_count: 4,
+      column_count: 2,
+      quality_score: 91.0,
+    },
+  ],
+  applied_steps: [0],
+  skipped_steps: [],
+};
+
 function mockApi(overrides: { state?: object; autoClean?: object } = {}) {
   const state = overrides.state ?? MOCK_STATE;
   const autoClean = overrides.autoClean ?? AUTO_CLEAN;
@@ -211,17 +247,32 @@ function mockApi(overrides: { state?: object; autoClean?: object } = {}) {
     const url = typeof input === "string" ? input : input instanceof Request ? input.url : String(input);
     const json = (body: object) => new Response(JSON.stringify(body), { status: 200 });
     if (url.includes("/health")) return json(HEALTH);
-    if (url.includes("/rows?"))
+    if (url.includes("/rows?")) {
+      const query = new URL(url).searchParams;
+      let rows = [
+        { row: { region: "West", revenue: 100 }, number: 1, change: { region: " West " } },
+        { row: { region: "East", revenue: 125 }, number: 2, change: { revenue: null } },
+        { row: { region: "North", revenue: 150 }, number: 3, change: {} },
+      ];
+      if (query.get("changed_only") === "true") rows = rows.filter((r) => Object.keys(r.change).length > 0);
+      const search = query.get("search")?.toLowerCase();
+      if (search) rows = rows.filter((r) => r.row.region.toLowerCase().includes(search));
+      if (query.get("sort_by") === "revenue" && query.get("sort_dir") === "desc") rows = [...rows].reverse();
       return json({
         dataset_id: "ds-test-123",
         columns: ["region", "revenue"],
-        rows: [
-          { region: "West", revenue: 100 },
-          { region: "East", revenue: 125 },
-        ],
+        rows: rows.map((r) => r.row),
         offset: 0,
-        total_rows: 2,
+        total_rows: 3,
+        matched_rows: rows.length,
+        row_numbers: rows.map((r) => r.number),
+        changes: rows.map((r) => r.change),
+        diff_available: true,
+        changed_row_count: 2,
+        changed_cell_count: 2,
       });
+    }
+    if (url.includes("/auto-clean/apply")) return json(AUTO_APPLIED);
     if (url.includes("/auto-clean")) return json(autoClean);
     if (url.includes("/clean/preview")) return json({ ...APPLIED, is_preview: true, current_version: 0 });
     if (url.includes("/clean/apply")) return json(APPLIED);
@@ -274,10 +325,70 @@ describe("Clean My Data page", () => {
     fireEvent.click(screen.getByRole("button", { name: /Preview cleaned file/i }));
     expect(await screen.findByRole("columnheader", { name: "revenue" })).toBeInTheDocument();
     expect(screen.getByText("East")).toBeInTheDocument();
-    expect(screen.getByText(/Showing 2 of 2 rows/i)).toBeInTheDocument();
-    expect(screen.getByText(/Filled 1 missing cell\(s\) in revenue using median/i)).toBeInTheDocument();
+    expect(screen.getByText(/Showing 3 of 3 rows/i)).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("dialog")).getByText(/Filled 1 missing cell\(s\) in revenue using median/i)
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Close preview/i }));
     expect(screen.queryByRole("columnheader", { name: "revenue" })).not.toBeInTheDocument();
+  });
+
+
+  it("commits the safe fixes as an undoable version, leaving out the ones switched off", async () => {
+    const spy = mockApi();
+    render(<QualityPage />);
+
+    const applyButton = await screen.findByRole("button", { name: /Apply all safe fixes/i });
+    const median = screen.getByRole("checkbox", { name: /Filled 1 missing cell\(s\) in revenue/i });
+    expect(median).toBeChecked();
+    fireEvent.click(median);
+    expect(applyButton).toHaveTextContent(/Apply 1 selected fix/i);
+
+    fireEvent.click(applyButton);
+    expect(await screen.findByText(/Applied 1 safe fix\. Saved as version v1\./i)).toBeInTheDocument();
+    expect(screen.getByText(/Recipes, monthly checks, data checks and Insights now use the cleaned file/i)).toBeInTheDocument();
+
+    const call = spy.mock.calls.find(([input]) => String(input).includes("/auto-clean/apply"));
+    expect(call).toBeDefined();
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ skip_steps: [1], expected_version: 0 });
+
+    // It is an ordinary version now, so the custom file card and Undo pick it up.
+    expect(await screen.findByRole("heading", { name: /Custom cleaned file/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Undo$/i })).toBeEnabled();
+  });
+
+  it("sorts, searches, filters to changed rows and shows each change as before and after", async () => {
+    const spy = mockApi();
+    render(<QualityPage />);
+    await screen.findByRole("link", { name: /Download cleaned CSV/i });
+    fireEvent.click(screen.getAllByRole("button", { name: /Preview cleaned file/i })[0]);
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText("North");
+    const rowsUrls = () => spy.mock.calls.map(([input]) => String(input)).filter((u) => u.includes("/rows?"));
+
+    // A changed cell shows what it was, then what it is now.
+    const changed = within(dialog).getAllByTitle(/^Was:/);
+    expect(changed).toHaveLength(2);
+    expect(changed[0]).toHaveTextContent(/Changed from\s*West\s*→?\s*to\s*West/);
+    expect(changed[1]).toHaveAttribute("title", "Was: (blank)");
+    expect(within(dialog).getByText(/2 changed cells, shown as before → after/i)).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: /^revenue/ }));
+    await waitFor(() => expect(rowsUrls().at(-1)).toContain("sort_by=revenue&sort_dir=asc"));
+    fireEvent.click(within(dialog).getByRole("button", { name: /^revenue/ }));
+    await waitFor(() => expect(rowsUrls().at(-1)).toContain("sort_dir=desc"));
+    expect(within(dialog).getByRole("columnheader", { name: /revenue/ })).toHaveAttribute("aria-sort", "descending");
+
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: /Show changed rows only/i }));
+    await waitFor(() => expect(rowsUrls().at(-1)).toContain("changed_only=true"));
+    await waitFor(() => expect(within(dialog).queryByText("North")).not.toBeInTheDocument());
+    expect(within(dialog).getByText(/Showing 2 of 2 matching rows \(3 in the file\)/i)).toBeInTheDocument();
+
+    fireEvent.change(within(dialog).getByRole("searchbox", { name: /Search rows/i }), {
+      target: { value: "east" },
+    });
+    await waitFor(() => expect(rowsUrls().at(-1)).toContain("search=east"));
+    await waitFor(() => expect(within(dialog).getByText(/Showing 1 of 1 matching rows/i)).toBeInTheDocument());
   });
 
   it("offers a cleaned PDF when the upload was a PDF", async () => {

@@ -182,6 +182,33 @@ export interface DatasetRowsResponse {
   rows: Record<string, CellValue>[];
   offset: number;
   total_rows: number;
+  /** Rows left after search and the changed-rows filter. */
+  matched_rows?: number;
+  /** 1-based position of each returned row in the cleaned file (survives sorting). */
+  row_numbers?: number[];
+  /** Per returned row: what each changed cell was in the original upload. */
+  changes?: Record<string, CellValue>[];
+  diff_available?: boolean;
+  changed_row_count?: number;
+  changed_cell_count?: number;
+}
+
+/** Server-side sort, search and filter for a page of preview rows. */
+export interface DatasetRowsQuery {
+  sortBy?: string | null;
+  sortDir?: "asc" | "desc";
+  search?: string;
+  changedOnly?: boolean;
+}
+
+/** One suggested fix from the one-click clean, as a step that can be committed. */
+export interface AutoCleanStep {
+  index: number;
+  operation: CleaningOperation;
+  description: string;
+  cells_changed: number;
+  rows_removed: number;
+  columns_removed: number;
 }
 
 export interface AutoCleanResponse {
@@ -194,6 +221,8 @@ export interface AutoCleanResponse {
   score_breakdown_after: QualityScoreBreakdown;
   diff: CleaningDiffSummary;
   fixes: string[];
+  /** The same fixes as committable steps (older servers may omit this). */
+  steps?: AutoCleanStep[];
   after_columns: string[];
   after_preview_rows: Record<string, CellValue>[];
 }
@@ -234,6 +263,13 @@ export interface CleaningResponse {
   after_preview_rows: Record<string, CellValue>[];
   after_profile: DatasetProfileReport;
   history: SnapshotMeta[];
+}
+
+/** Result of committing the one-click fixes as a version. */
+export interface AutoCleanApplyResponse extends CleaningResponse {
+  applied_steps: number[];
+  /** Chosen fixes that no longer fit the current version, so were left out. */
+  skipped_steps: number[];
 }
 
 export interface CleaningRecipeResponse {

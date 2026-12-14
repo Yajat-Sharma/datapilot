@@ -1,15 +1,26 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Eye, LoaderCircle, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Eye, LoaderCircle, Search, X } from "lucide-react";
 import { ApiError, fetchDatasetRows } from "@/lib/api";
+import type { DatasetRowsQuery } from "@/types/quality";
 import type { CellValue } from "@/types/upload";
 
 const PAGE_SIZE = 50;
+const SEARCH_DELAY_MS = 300;
 
 function formatCell(value: CellValue): string {
   if (value === null || value === undefined) return "";
   return String(value);
+}
+
+type SortState = { column: string; dir: "asc" | "desc" } | null;
+
+/** Click order for a column header: ascending, then descending, then back to file order. */
+function nextSort(current: SortState, column: string): SortState {
+  if (!current || current.column !== column) return { column, dir: "asc" };
+  if (current.dir === "asc") return { column, dir: "desc" };
+  return null;
 }
 
 interface CleanedFilePreviewProps {
@@ -22,16 +33,37 @@ interface CleanedFilePreviewProps {
   fixes?: string[];
 }
 
-/** A "Preview cleaned file" button that opens the whole cleaned file in a window, 50 rows at a time. */
+/**
+ * A "Preview cleaned file" button that opens the whole cleaned file in a window, 50 rows at a time.
+ * Columns sort, a search box filters, "changed rows only" narrows to what cleaning touched, and
+ * every changed cell shows what it was before. All of it runs on the server over the whole file.
+ */
 export function CleanedFilePreview({ datasetId, which, fileLabel, fixes = [] }: CleanedFilePreviewProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const [open, setOpen] = useState(false);
   const [columns, setColumns] = useState<string[]>([]);
   const [rows, setRows] = useState<Record<string, CellValue>[]>([]);
+  const [rowNumbers, setRowNumbers] = useState<number[]>([]);
+  const [changes, setChanges] = useState<Record<string, CellValue>[]>([]);
   const [totalRows, setTotalRows] = useState<number | null>(null);
+  const [matchedRows, setMatchedRows] = useState<number | null>(null);
+  const [diffAvailable, setDiffAvailable] = useState(false);
+  const [changedRowCount, setChangedRowCount] = useState(0);
+  const [changedCellCount, setChangedCellCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [sort, setSort] = useState<SortState>(null);
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [changedOnly, setChangedOnly] = useState(false);
+
+  // Type freely; the search runs once typing pauses.
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(searchInput.trim()), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
   const loadPage = useCallback(
     async (offset: number) => {
@@ -40,11 +72,25 @@ export function CleanedFilePreview({ datasetId, which, fileLabel, fixes = [] }: 
       abortRef.current = controller;
       setLoading(true);
       setError(null);
+      const query: DatasetRowsQuery = {
+        sortBy: sort?.column ?? null,
+        sortDir: sort?.dir ?? "asc",
+        search,
+        changedOnly,
+      };
       try {
-        const page = await fetchDatasetRows(datasetId, which, offset, PAGE_SIZE, controller.signal);
+        const page = await fetchDatasetRows(datasetId, which, offset, PAGE_SIZE, controller.signal, query);
+        const numbers = page.row_numbers ?? page.rows.map((_, i) => offset + i + 1);
+        const pageChanges = page.changes ?? page.rows.map(() => ({}));
         setColumns(page.columns);
         setTotalRows(page.total_rows);
+        setMatchedRows(page.matched_rows ?? page.total_rows);
+        setDiffAvailable(Boolean(page.diff_available));
+        setChangedRowCount(page.changed_row_count ?? 0);
+        setChangedCellCount(page.changed_cell_count ?? 0);
         setRows((prev) => (offset === 0 ? page.rows : [...prev, ...page.rows]));
+        setRowNumbers((prev) => (offset === 0 ? numbers : [...prev, ...numbers]));
+        setChanges((prev) => (offset === 0 ? pageChanges : [...prev, ...pageChanges]));
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
         setError(err instanceof ApiError ? err.message : "Could not load the preview. Try again.");
@@ -52,8 +98,14 @@ export function CleanedFilePreview({ datasetId, which, fileLabel, fixes = [] }: 
         if (abortRef.current === controller) setLoading(false);
       }
     },
-    [datasetId, which]
+    [datasetId, which, sort, search, changedOnly]
   );
+
+  // Opening the window, or changing the sort, search or filter, starts again from the first row.
+  // Always fetched fresh: the file changes when the person applies fixes.
+  useEffect(() => {
+    if (open) void loadPage(0);
+  }, [open, loadPage]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
@@ -64,8 +116,6 @@ export function CleanedFilePreview({ datasetId, which, fileLabel, fixes = [] }: 
       if (typeof dialog.showModal === "function") dialog.showModal();
       else dialog.setAttribute("open", "");
     }
-    // Always fetch fresh rows: the file changes when the person applies their own fixes.
-    void loadPage(0);
   };
 
   const closePreview = () => {
@@ -78,8 +128,20 @@ export function CleanedFilePreview({ datasetId, which, fileLabel, fixes = [] }: 
     setOpen(false);
   };
 
-  const hasMore = totalRows !== null && rows.length < totalRows;
+  const matched = matchedRows ?? totalRows ?? 0;
+  const filtered = search !== "" || changedOnly;
+  const hasMore = matchedRows !== null && rows.length < matched;
   const titleId = `preview-title-${which}`;
+  const searchId = `preview-search-${which}`;
+  const changedId = `preview-changed-${which}`;
+
+  const summary = () => {
+    if (totalRows === null) return null;
+    if (filtered) {
+      return `Showing ${rows.length.toLocaleString()} of ${matched.toLocaleString()} matching rows (${totalRows.toLocaleString()} in the file)`;
+    }
+    return `Showing ${rows.length.toLocaleString()} of ${totalRows.toLocaleString()} rows`;
+  };
 
   return (
     <>
@@ -136,6 +198,50 @@ export function CleanedFilePreview({ datasetId, which, fileLabel, fixes = [] }: 
               </details>
             )}
 
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-3 border-b border-[var(--border-hairline)] px-5 py-3 text-sm sm:px-6">
+              <div className="relative min-w-48 flex-1 sm:max-w-xs">
+                <label htmlFor={searchId} className="visually-hidden">
+                  Search rows
+                </label>
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--ink-tertiary)]"
+                  aria-hidden="true"
+                />
+                <input
+                  id={searchId}
+                  type="search"
+                  value={searchInput}
+                  onChange={(event) => setSearchInput(event.target.value)}
+                  placeholder="Search rows"
+                  maxLength={200}
+                  className="min-h-9 w-full rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] pl-9 pr-3 text-sm text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none"
+                />
+              </div>
+              <label
+                htmlFor={changedId}
+                className={`inline-flex items-center gap-2 ${diffAvailable ? "" : "opacity-60"}`}
+              >
+                <input
+                  id={changedId}
+                  type="checkbox"
+                  checked={changedOnly}
+                  disabled={!diffAvailable}
+                  onChange={(event) => setChangedOnly(event.target.checked)}
+                  className="size-4 accent-[var(--accent)]"
+                />
+                Show changed rows only
+                {diffAvailable && (
+                  <span className="text-xs text-[var(--ink-tertiary)]">({changedRowCount.toLocaleString()})</span>
+                )}
+              </label>
+              {diffAvailable && changedCellCount > 0 && (
+                <span className="inline-flex items-center gap-2 text-xs text-[var(--ink-secondary)]">
+                  <span aria-hidden="true" className="inline-block size-3 rounded-sm bg-[var(--accent-soft)] ring-1 ring-[var(--accent-ink)]/40" />
+                  {changedCellCount.toLocaleString()} changed {changedCellCount === 1 ? "cell" : "cells"}, shown as before → after
+                </span>
+              )}
+            </div>
+
             <div className="min-h-40 flex-1 overflow-auto">
               {rows.length > 0 && (
                 <table className="csv-preview-table w-full text-left text-xs">
@@ -144,24 +250,73 @@ export function CleanedFilePreview({ datasetId, which, fileLabel, fixes = [] }: 
                       <th scope="col" className="w-12 px-3 py-2 text-right font-medium text-[var(--ink-tertiary)]">
                         #
                       </th>
-                      {columns.map((col) => (
-                        <th key={col} scope="col" className="whitespace-nowrap px-3 py-2 font-semibold">
-                          {col}
-                        </th>
-                      ))}
+                      {columns.map((col) => {
+                        const active = sort?.column === col ? sort.dir : null;
+                        const Icon = active === "asc" ? ArrowUp : active === "desc" ? ArrowDown : ArrowUpDown;
+                        return (
+                          <th
+                            key={col}
+                            scope="col"
+                            aria-sort={active === "asc" ? "ascending" : active === "desc" ? "descending" : "none"}
+                            className="whitespace-nowrap p-0 font-semibold"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setSort((prev) => nextSort(prev, col))}
+                              className="inline-flex w-full items-center gap-1.5 px-3 py-2 text-left hover:text-[var(--accent-ink)]"
+                            >
+                              <span>{col}</span>
+                              <Icon
+                                className={`size-3.5 shrink-0 ${active ? "text-[var(--accent-ink)]" : "text-[var(--ink-tertiary)]"}`}
+                                aria-hidden="true"
+                              />
+                            </button>
+                          </th>
+                        );
+                      })}
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((row, i) => (
-                      <tr key={i}>
-                        <td className="px-3 py-1.5 text-right tabular-nums text-[var(--ink-tertiary)]">{i + 1}</td>
-                        {columns.map((col) => (
-                          <td key={col} className="whitespace-nowrap px-3 py-1.5">
-                            {formatCell(row[col])}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
+                    {rows.map((row, i) => {
+                      const rowChanges = changes[i] ?? {};
+                      const rowNumber = rowNumbers[i] ?? i + 1;
+                      return (
+                        <tr key={`${rowNumber}-${i}`}>
+                          <td className="px-3 py-1.5 text-right tabular-nums text-[var(--ink-tertiary)]">{rowNumber}</td>
+                          {columns.map((col) => {
+                            if (!Object.prototype.hasOwnProperty.call(rowChanges, col)) {
+                              return (
+                                <td key={col} className="whitespace-nowrap px-3 py-1.5">
+                                  {formatCell(row[col])}
+                                </td>
+                              );
+                            }
+                            const before = formatCell(rowChanges[col]);
+                            const after = formatCell(row[col]);
+                            return (
+                              <td
+                                key={col}
+                                data-changed="true"
+                                title={`Was: ${before === "" ? "(blank)" : before}`}
+                                className="whitespace-nowrap bg-[var(--accent-soft)] px-3 py-1.5"
+                              >
+                                <span className="visually-hidden">Changed from </span>
+                                <del className="text-[var(--ink-tertiary)]">
+                                  {before === "" ? <em className="not-italic">(blank)</em> : before}
+                                </del>
+                                <span aria-hidden="true" className="px-1 text-[var(--ink-tertiary)]">
+                                  →
+                                </span>
+                                <span className="visually-hidden"> to </span>
+                                <ins className="font-medium no-underline">
+                                  {after === "" ? <em className="not-italic">(blank)</em> : after}
+                                </ins>
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               )}
@@ -174,6 +329,13 @@ export function CleanedFilePreview({ datasetId, which, fileLabel, fixes = [] }: 
               {!loading && !error && totalRows === 0 && (
                 <p className="py-12 text-center text-sm text-[var(--ink-secondary)]">This file has no rows.</p>
               )}
+              {!loading && !error && totalRows !== null && totalRows > 0 && matched === 0 && (
+                <p className="py-12 text-center text-sm text-[var(--ink-secondary)]">
+                  {changedOnly && search === ""
+                    ? "Cleaning didn't change any rows."
+                    : "No rows match. Try a different search."}
+                </p>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-hairline)] px-5 py-3 text-xs text-[var(--ink-secondary)] sm:px-6">
@@ -182,9 +344,9 @@ export function CleanedFilePreview({ datasetId, which, fileLabel, fixes = [] }: 
                   <span role="alert" className="text-[var(--warn-ink)]">
                     {error}
                   </span>
-                ) : totalRows !== null ? (
-                  `Showing ${rows.length.toLocaleString()} of ${totalRows.toLocaleString()} rows`
-                ) : null}
+                ) : (
+                  summary()
+                )}
               </span>
               {(hasMore || error) && (
                 <button
@@ -194,7 +356,7 @@ export function CleanedFilePreview({ datasetId, which, fileLabel, fixes = [] }: 
                   className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] px-3.5 py-1.5 font-medium text-[var(--ink-primary)] transition hover:border-[var(--accent-ink)] disabled:cursor-wait disabled:opacity-60"
                 >
                   {loading && <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
-                  {error ? "Try again" : `Load ${Math.min(PAGE_SIZE, (totalRows ?? 0) - rows.length)} more rows`}
+                  {error ? "Try again" : `Load ${Math.min(PAGE_SIZE, matched - rows.length)} more rows`}
                 </button>
               )}
             </div>

@@ -6,6 +6,7 @@ import { Suspense, useEffect, useState } from "react";
 import { AlertCircle, ArrowLeft } from "lucide-react";
 import { FileTypeIcon } from "@/components/FileTypeIcon";
 import { Navbar, type ApiHealthState } from "@/components/Navbar";
+import { ApplySafeFixesCard } from "@/components/quality/ApplySafeFixesCard";
 import { BeforeAfterComparison } from "@/components/quality/BeforeAfterComparison";
 import { CleaningWorkbench } from "@/components/quality/CleaningWorkbench";
 import { CleanedFileCard } from "@/components/quality/CleanedFileCard";
@@ -13,6 +14,7 @@ import { HealthScoreCard } from "@/components/quality/HealthScoreCard";
 import { ReproducibleRecipesCard } from "@/components/quality/ReproducibleRecipesCard";
 import {
   ApiError,
+  applyAutoClean,
   applyCleaning,
   fetchAutoClean,
   fetchDatasetState,
@@ -49,6 +51,9 @@ function QualityWorkspace() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [autoClean, setAutoClean] = useState<AutoCleanResponse | null>(null);
   const [autoCleanError, setAutoCleanError] = useState<string | null>(null);
+  // "Apply all safe fixes": its own error, and the fixes the last apply had to leave out.
+  const [applyFixesError, setApplyFixesError] = useState<string | null>(null);
+  const [skippedFixSteps, setSkippedFixSteps] = useState<number[]>([]);
 
   const [queuedOperations, setQueuedOperations] = useState<CleaningOperation[]>([]);
   const [comparison, setComparison] = useState<CleaningResponse | null>(null);
@@ -178,6 +183,24 @@ function QualityWorkspace() {
       setActionError(
         error instanceof ApiError ? error.message : "Failed to apply cleaning operations."
       );
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleApplySafeFixes = async (skipSteps: number[]) => {
+    if (!datasetState) return;
+    setIsBusy(true);
+    setApplyFixesError(null);
+    try {
+      const resp = await applyAutoClean(datasetState.dataset_id, {
+        skipSteps,
+        expectedVersion: datasetState.current_version,
+      });
+      syncFromMutationResponse(resp);
+      setSkippedFixSteps(resp.skipped_steps);
+    } catch (error) {
+      setApplyFixesError(error instanceof ApiError ? error.message : "Failed to apply the fixes.");
     } finally {
       setIsBusy(false);
     }
@@ -346,6 +369,15 @@ function QualityWorkspace() {
                     which: "auto_clean",
                     fileLabel: `${splitFilename(datasetState.filename).stem}_cleaned.${fileFormat}`,
                   }}
+                />
+                <ApplySafeFixesCard
+                  steps={autoClean.steps ?? []}
+                  currentVersion={datasetState.current_version}
+                  history={datasetState.history}
+                  isBusy={isBusy}
+                  onApply={handleApplySafeFixes}
+                  skippedSteps={skippedFixSteps}
+                  error={applyFixesError}
                 />
                 <HealthScoreCard
                   scoreBefore={autoClean.quality_score_before}

@@ -1,7 +1,11 @@
 """One-click cleaning: apply every suggested fix to the original upload.
 
 The auto-cleaned file is always built from the immutable original (v0), never from the user's
-custom snapshots, so "Download cleaned file" and "Custom cleaned file" stay independent.
+custom snapshots. On its own it is only a suggestion: nothing downstream sees it until the person
+commits it with "Apply all safe fixes" (``POST /api/datasets/{id}/auto-clean/apply``), which records
+the chosen steps as a normal snapshot with an operation log, exactly like a custom apply. From then
+on recipes, monthly checks, data checks and insights all read that committed version
+(see ``cleaned_frame``).
 """
 
 from dataclasses import dataclass
@@ -54,7 +58,7 @@ def _run(session: DatasetSession, source: pd.DataFrame, profile: DatasetProfileR
     )
 
 
-def _usable_operations(
+def usable_operations(
     session: DatasetSession, source: pd.DataFrame, profile: DatasetProfileReport, ops: list[CleaningOperation]
 ) -> list[CleaningOperation]:
     """Keep only the operations that run cleanly; a single bad suggestion must not block the rest."""
@@ -72,6 +76,10 @@ def _usable_operations(
         return kept
 
 
+# Older name, still imported by the accuracy-audit harness.
+_usable_operations = usable_operations
+
+
 def build_auto_clean(session: DatasetSession) -> AutoCleanResult:
     cached = getattr(session, "auto_clean_cache", None)
     if cached is not None:
@@ -86,7 +94,7 @@ def build_auto_clean(session: DatasetSession) -> AutoCleanResult:
         new_ops = [
             recommendation_to_operation(r) for r in working_profile.recommendations if r.auto_apply
         ]
-        new_ops = _usable_operations(session, working_df, working_profile, new_ops)
+        new_ops = usable_operations(session, working_df, working_profile, new_ops)
         if not new_ops:
             break
         operations.extend(new_ops)
@@ -102,3 +110,16 @@ def build_auto_clean(session: DatasetSession) -> AutoCleanResult:
     )
     session.auto_clean_cache = result
     return result
+
+
+def cleaned_frame(session: DatasetSession) -> tuple[pd.DataFrame, int | None]:
+    """The file every feature should treat as "the cleaned file".
+
+    Once the person has committed any cleaning (one-click or custom), that committed version is
+    the truth and the second value is its version number. Before that, it is the one-click
+    suggestion built from the original, and the version is None.
+    """
+    current = session.current_snapshot
+    if current.version > 0:
+        return current.df, current.version
+    return build_auto_clean(session).df, None

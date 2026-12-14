@@ -454,6 +454,25 @@ function ChecksWorkspace() {
                 </div>
               </div>
 
+              {datasetState && (
+                <p className="mt-3 text-xs text-[#6e6e73]" data-testid="contract-source-note">
+                  {datasetState.current_version === 0 ? (
+                    <>
+                      Generated rules describe your file as uploaded (not cleaned yet).{" "}
+                      <Link
+                        href={`/quality?datasetId=${encodeURIComponent(datasetState.dataset_id)}`}
+                        className="font-medium text-[#0071e3] hover:underline"
+                      >
+                        Apply the safe fixes first
+                      </Link>{" "}
+                      so the rules describe clean data.
+                    </>
+                  ) : (
+                    `Generated rules describe your cleaned version (v${datasetState.current_version}) and link the steps that made it.`
+                  )}
+                </p>
+              )}
+
               {contracts.length > 0 ? (
                 <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-black/8 bg-[#fbfbfd] p-4">
                   <div className="flex flex-wrap items-center gap-3">

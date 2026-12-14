@@ -89,7 +89,14 @@ def generate_contract_from_dataset(
     owner: str = Depends(get_contract_owner),
     dataset_store: DatasetStore = Depends(get_dataset_store),
 ) -> DataContract:
-    """Auto-generate and save a starter Data Contract from an active dataset session."""
+    """Auto-generate and save a starter Data Contract from an active dataset session.
+
+    Rules come from the dataset's current committed version, never from the one-click suggestion.
+    A contract must describe data its linked recipe can reproduce, and the suggestion has no
+    operation log until it is committed. So "Apply all safe fixes" (or custom steps) first, and the
+    rules (allowed values, types, ranges) describe the cleaned data and link those exact steps.
+    Before any cleaning the current version is the original upload (v0).
+    """
     req = payload or GenerateContractRequest()
     session, snapshot = dataset_store.get_snapshot(dataset_id)
 

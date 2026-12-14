@@ -13,7 +13,7 @@ from app.schemas.ai_review import AiReviewRequest, AiReviewResponse
 from app.schemas.eda import EdaReportResponse, GroupByResult
 from app.services.ai_narrator import maybe_polish_summary_with_ai
 from app.services.ai_review import review_report
-from app.services.auto_clean import build_auto_clean
+from app.services.auto_clean import build_auto_clean, cleaned_frame
 from app.services.dataset_store import DatasetSession, DatasetSnapshot, DatasetStore, get_dataset_store
 from app.services.eda import analyze_dataset_eda, compute_groupby_aggregation
 from app.services.word_report import build_insights_docx
@@ -62,7 +62,19 @@ def _get_or_compute_eda(session: DatasetSession, snapshot: DatasetSnapshot) -> E
 
 
 def _get_or_compute_cleaned_eda(session: DatasetSession) -> EdaReportResponse:
-    """EDA for the one-click cleaned file (every suggested fix applied to the original)."""
+    """EDA for "the cleaned file".
+
+    Once the person has committed cleaning (one-click "Apply all safe fixes" or custom steps), that
+    committed version is the cleaned file. Before that, it is the one-click suggestion built from
+    the original. See ``app.services.auto_clean.cleaned_frame``.
+    """
+    current = session.current_snapshot
+    if current.version > 0:
+        committed = _get_or_compute_eda(session, current)
+        return committed.model_copy(
+            update={"overview": committed.overview.model_copy(update={"is_cleaned_file": True})}
+        )
+
     cache_key = (session.dataset_id, -1, "auto-clean")
     with _eda_cache_lock:
         cached = _eda_cache.get(cache_key)
@@ -101,7 +113,10 @@ async def get_dataset_eda(
     ),
     cleaned: bool = Query(
         default=False,
-        description="Analyze the one-click cleaned file (all suggested fixes applied). Ignores version.",
+        description=(
+            "Analyze the cleaned file: your latest committed version once you have cleaned, otherwise "
+            "the one-click suggestion. Ignores version."
+        ),
     ),
     settings: Settings = Depends(get_settings),
     store: DatasetStore = Depends(get_dataset_store),
@@ -167,7 +182,7 @@ def get_dataset_groupby(
 ) -> GroupByResult:
     """Compute a GroupBy aggregation for a chosen categorical column and numeric metric."""
     if cleaned:
-        df = build_auto_clean(store.get_session(dataset_id)).df
+        df, _version = cleaned_frame(store.get_session(dataset_id))
     else:
         _session, snapshot = store.get_snapshot(dataset_id, version=version)
         df = snapshot.df
@@ -201,7 +216,7 @@ async def review_dataset_dashboard(
     focus = None
     if body and body.metric and body.group_by:
         try:
-            frame = df if df is not None else build_auto_clean(session).df
+            frame = df if df is not None else cleaned_frame(session)[0]
             focus = await run_in_threadpool(
                 compute_groupby_aggregation, frame, body.group_by, body.metric
             )

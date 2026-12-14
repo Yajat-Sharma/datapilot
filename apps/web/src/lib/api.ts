@@ -6,11 +6,13 @@ import type {
 } from "@/types/contracts";
 import type { DashboardReviewResponse, EdaReportResponse, GroupByResult } from "@/types/eda";
 import type {
+  AutoCleanApplyResponse,
   AutoCleanResponse,
   CleaningOperation,
   CleaningRecipeResponse,
   CleaningResponse,
   DatasetProfileReport,
+  DatasetRowsQuery,
   DatasetRowsResponse,
   DatasetStateResponse,
 } from "@/types/quality";
@@ -234,15 +236,26 @@ export function getAutoCleanExportUrl(datasetId: string, format: ExportFormat = 
   return `${API_BASE_URL}/api/datasets/${encodeURIComponent(datasetId)}/auto-clean/export${query}`;
 }
 
-/** A page of rows from the cleaned file ("auto_clean") or the file after your own edits ("current"). */
+/**
+ * A page of rows from the cleaned file ("auto_clean") or the file after your own edits ("current").
+ * Sorting, search and the changed-rows filter run on the server, over the whole file.
+ */
 export async function fetchDatasetRows(
   datasetId: string,
   which: "auto_clean" | "current",
   offset = 0,
   limit = 50,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options: DatasetRowsQuery = {}
 ): Promise<DatasetRowsResponse> {
   const query = new URLSearchParams({ which, offset: String(offset), limit: String(limit) });
+  if (options.sortBy) {
+    query.set("sort_by", options.sortBy);
+    query.set("sort_dir", options.sortDir ?? "asc");
+  }
+  const search = options.search?.trim();
+  if (search) query.set("search", search);
+  if (options.changedOnly) query.set("changed_only", "true");
   const response = await authedFetch(
     `${API_BASE_URL}/api/datasets/${encodeURIComponent(datasetId)}/rows?${query}`,
     { method: "GET", signal, headers: { Accept: "application/json" } }
@@ -332,6 +345,29 @@ export async function applyCleaning(
   );
   invalidateEdaCache(datasetId);
   return parseApiResponse<CleaningResponse>(response, "Failed to apply cleaning changes");
+}
+
+/**
+ * Commit the one-click fixes as a real, undoable version (minus any switched off), so recipes,
+ * monthly checks, data checks and insights all use the cleaned file.
+ */
+export async function applyAutoClean(
+  datasetId: string,
+  options: { skipSteps?: number[]; expectedVersion?: number } = {}
+): Promise<AutoCleanApplyResponse> {
+  const response = await safeFetch(
+    `${API_BASE_URL}/api/datasets/${encodeURIComponent(datasetId)}/auto-clean/apply`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        skip_steps: options.skipSteps ?? [],
+        expected_version: options.expectedVersion ?? null,
+      }),
+    }
+  );
+  invalidateEdaCache(datasetId);
+  return parseApiResponse<AutoCleanApplyResponse>(response, "Failed to apply the fixes");
 }
 
 export async function undoCleaning(datasetId: string): Promise<CleaningResponse> {

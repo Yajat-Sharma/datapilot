@@ -14,8 +14,14 @@ from fastapi.responses import Response
 from app.api.routes.eda import purge_eda_cache
 
 from app.core.config import Settings, get_settings
+from app.core.exceptions import CleaningValidationError
 from app.schemas.cleaning import (
+    AutoCleanApplyRequest,
+    AutoCleanApplyResponse,
     AutoCleanResponse,
+    AutoCleanStep,
+    CleaningDiffSummary,
+    CleaningOperation,
     CleaningRecipeResponse,
     CleaningRequest,
     CleaningResponse,
@@ -23,9 +29,16 @@ from app.schemas.cleaning import (
     DatasetStateResponse,
 )
 from app.schemas.profiling import DatasetProfileReport
-from app.services.auto_clean import build_auto_clean
+from app.services.auto_clean import build_auto_clean, usable_operations
 from app.services.cleaner import compute_snapshot_diff, run_cleaning_pipeline
-from app.services.dataset_store import DatasetStore, get_dataset_store, session_operations
+from app.services.dataset_store import (
+    DatasetSession,
+    DatasetSnapshot,
+    DatasetStore,
+    get_dataset_store,
+    session_operations,
+)
+from app.services.row_diff import RowDiff, compute_row_diff, original_values, select_rows
 from app.services.recipe_generator import generate_pandas_recipe_script
 from app.services.recipe_runtime import escape_spreadsheet_formulas
 from app.services.serializers import dataframe_to_preview_rows
@@ -117,6 +130,38 @@ def preview_cleaning(
     )
 
 
+def _commit_operations(
+    session: DatasetSession,
+    before: DatasetSnapshot,
+    operations: list[CleaningOperation],
+    store: DatasetStore,
+    label: str | None = None,
+) -> tuple[DatasetSession, DatasetSnapshot, CleaningDiffSummary]:
+    """The one apply path: run the steps on ``before`` and commit them as the next snapshot.
+
+    The snapshot keeps the exact operations, which is what recipes, monthly checks and data
+    checks replay, so every way of cleaning (custom steps or the one-click fixes) goes through here.
+    """
+    cleaned_df, after_profile, diff_summary = run_cleaning_pipeline(
+        source_df=before.df,
+        operations=operations,
+        dataset_id=session.dataset_id,
+        filename=session.filename,
+        before_profile=before.profile,
+        next_version=before.version + 1,
+    )
+    updated_session = store.commit_snapshot(
+        dataset_id=session.dataset_id,
+        cleaned_df=cleaned_df,
+        label=label or "; ".join(op.description for op in diff_summary.operations_applied),
+        diff_summary=diff_summary,
+        operations_applied=operations,
+        expected_base_version=before.version,
+        profile=after_profile,
+    )
+    return updated_session, updated_session.current_snapshot, diff_summary
+
+
 @router.post("/{dataset_id}/clean/apply", response_model=CleaningResponse)
 def apply_cleaning(
     dataset_id: str,
@@ -127,27 +172,7 @@ def apply_cleaning(
     """Apply cleaning operations as a new reversible snapshot while preserving the original data."""
     session = store.get_session(dataset_id)
     before = session.current_snapshot
-
-    cleaned_df, after_profile, diff_summary = run_cleaning_pipeline(
-        source_df=before.df,
-        operations=payload.operations,
-        dataset_id=session.dataset_id,
-        filename=session.filename,
-        before_profile=before.profile,
-        next_version=before.version + 1,
-    )
-
-    label = "; ".join(op.description for op in diff_summary.operations_applied)
-    updated_session = store.commit_snapshot(
-        dataset_id=dataset_id,
-        cleaned_df=cleaned_df,
-        label=label,
-        diff_summary=diff_summary,
-        operations_applied=payload.operations,
-        expected_base_version=before.version,
-        profile=after_profile,
-    )
-    after = updated_session.current_snapshot
+    updated_session, after, diff_summary = _commit_operations(session, before, payload.operations, store)
 
     return CleaningResponse(
         dataset_id=updated_session.dataset_id,
@@ -296,6 +321,19 @@ def get_auto_clean(
     session = store.get_session(dataset_id)
     result = build_auto_clean(session)
     fixes = [op.description for op in result.diff.operations_applied if op.description]
+    steps = [
+        AutoCleanStep(
+            index=index,
+            operation=operation,
+            description=summary.description,
+            cells_changed=summary.cells_changed,
+            rows_removed=summary.rows_removed,
+            columns_removed=summary.columns_removed,
+        )
+        for index, (operation, summary) in enumerate(
+            zip(result.operations, result.diff.operations_applied, strict=True)
+        )
+    ]
     return AutoCleanResponse(
         dataset_id=session.dataset_id,
         filename=session.filename,
@@ -306,9 +344,106 @@ def get_auto_clean(
         score_breakdown_after=result.after_profile.score_breakdown,
         diff=result.diff,
         fixes=fixes,
+        steps=steps,
         after_columns=[str(c) for c in result.df.columns.tolist()],
         after_preview_rows=dataframe_to_preview_rows(result.df, limit=settings.preview_row_limit),
     )
+
+
+def _fix_count_label(count: int) -> str:
+    return f"Applied {count} safe fix" if count == 1 else f"Applied {count} safe fixes"
+
+
+@router.post("/{dataset_id}/auto-clean/apply", response_model=AutoCleanApplyResponse)
+def apply_auto_clean(
+    dataset_id: str,
+    payload: AutoCleanApplyRequest | None = None,
+    settings: Settings = Depends(get_settings),
+    store: DatasetStore = Depends(get_dataset_store),
+) -> AutoCleanApplyResponse:
+    """Commit the one-click fixes (minus any switched off) as a real, undoable snapshot.
+
+    Goes through the same apply path as custom steps, so the new version carries an operation log
+    that recipes, monthly checks, data checks and insights all pick up.
+    """
+    req = payload or AutoCleanApplyRequest()
+    session = store.get_session(dataset_id)
+    before = session.current_snapshot
+    if req.expected_version is not None and req.expected_version != before.version:
+        raise CleaningValidationError(
+            f"The file changed since this page loaded (expected v{req.expected_version}, now "
+            f"v{before.version}). Reload the page and try again.",
+            status_code=409,
+        )
+
+    result = build_auto_clean(session)
+    skip = set(req.skip_steps)
+    chosen = [(i, op) for i, op in enumerate(result.operations) if i not in skip]
+    if not chosen:
+        raise CleaningValidationError("Choose at least one fix to apply.")
+
+    chosen_ops = [op for _i, op in chosen]
+    try:
+        # Common case: every chosen fix still fits, so the steps run once.
+        applied_ops = chosen_ops
+        updated_session, after, diff_summary = _commit_operations(
+            session, before, applied_ops, store, label=_fix_count_label(len(applied_ops))
+        )
+    except CleaningValidationError as exc:
+        if exc.status_code == 409:
+            raise
+        # A fix that no longer fits (say, after your own steps) must not block the rest.
+        applied_ops = usable_operations(session, before.df, before.profile, chosen_ops)
+        if not applied_ops:
+            raise CleaningValidationError(
+                "None of the chosen fixes apply to the file as it is now. Undo your own steps, or "
+                "reset to the original, and try again."
+            ) from exc
+        updated_session, after, diff_summary = _commit_operations(
+            session, before, applied_ops, store, label=_fix_count_label(len(applied_ops))
+        )
+
+    applied_ids = {id(op) for op in applied_ops}
+    applied_steps = [i for i, op in chosen if id(op) in applied_ids]
+    skipped_steps = [i for i, op in chosen if id(op) not in applied_ids]
+
+    return AutoCleanApplyResponse(
+        dataset_id=updated_session.dataset_id,
+        filename=updated_session.filename,
+        is_preview=False,
+        current_version=after.version,
+        can_undo=updated_session.can_undo,
+        diff=diff_summary,
+        before_columns=[str(c) for c in before.df.columns.tolist()],
+        before_preview_rows=dataframe_to_preview_rows(before.df, limit=settings.preview_row_limit),
+        after_columns=[str(c) for c in after.df.columns.tolist()],
+        after_preview_rows=dataframe_to_preview_rows(after.df, limit=settings.preview_row_limit),
+        after_profile=after.profile,
+        history=updated_session.history_metadata(),
+        applied_steps=applied_steps,
+        skipped_steps=skipped_steps,
+    )
+
+
+def _rows_source(
+    session: DatasetSession, which: Literal["auto_clean", "current"]
+) -> tuple[pd.DataFrame, RowDiff | None]:
+    """The file to page through, and how it differs from the original upload (cached)."""
+    original = session.snapshots[0].df
+    if which == "auto_clean":
+        result = build_auto_clean(session)
+        df, operations, key = result.df, result.operations, "auto_clean"
+    else:
+        current = session.current_snapshot
+        df, operations = current.df, session_operations(session)
+        key = f"current:{current.version}:{current.created_at}"
+
+    cached = session.row_diff_cache.get(which)
+    if cached is not None and cached[0] == key:
+        return df, cached[1]  # type: ignore[return-value]
+    diff = None if df is original else compute_row_diff(original, df, operations)
+    session.row_diff_cache[which] = (key, diff)
+    return df, diff
 
 
 @router.get("/{dataset_id}/rows", response_model=DatasetRowsResponse)
@@ -320,18 +455,47 @@ def get_dataset_rows(
     ),
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=200),
+    sort_by: str | None = Query(default=None, max_length=500, description="Column to sort by."),
+    sort_dir: Literal["asc", "desc"] = Query(default="asc"),
+    search: str | None = Query(
+        default=None, max_length=200, description="Only rows with a cell containing this text."
+    ),
+    changed_only: bool = Query(default=False, description="Only rows that cleaning changed."),
     store: DatasetStore = Depends(get_dataset_store),
 ) -> DatasetRowsResponse:
-    """A page of rows from the cleaned file, so people can look through it before downloading."""
+    """A page of rows from the cleaned file, with what each changed cell was in the original.
+
+    Sorting, search and the changed-rows filter run over the whole file before paging.
+    """
     session = store.get_session(dataset_id)
-    df = build_auto_clean(session).df if which == "auto_clean" else session.current_snapshot.df
-    page = df.iloc[offset : offset + limit]
+    df, diff = _rows_source(session, which)
+    positions = select_rows(
+        df,
+        diff,
+        search=search,
+        changed_only=changed_only,
+        sort_by=sort_by,
+        descending=sort_dir == "desc",
+    )
+    page_positions = positions[offset : offset + limit]
+    columns = [str(c) for c in df.columns.tolist()]
+    original = session.snapshots[0].df
     return DatasetRowsResponse(
         dataset_id=session.dataset_id,
-        columns=[str(c) for c in df.columns.tolist()],
-        rows=dataframe_to_preview_rows(page, limit=limit),
+        columns=columns,
+        rows=dataframe_to_preview_rows(df.iloc[page_positions], limit=len(page_positions)),
         offset=offset,
         total_rows=int(df.shape[0]),
+        matched_rows=int(len(positions)),
+        row_numbers=[int(p) + 1 for p in page_positions],
+        changes=(
+            [original_values(diff, original, columns, int(p)) for p in page_positions]
+            if diff is not None
+            else [{} for _ in page_positions]
+        ),
+        diff_available=diff is not None,
+        changed_row_count=int(diff.row_changed.sum()) if diff is not None else 0,
+        changed_cell_count=diff.changed_cell_count if diff is not None else 0,
     )
 
 

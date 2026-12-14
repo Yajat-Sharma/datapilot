@@ -194,6 +194,12 @@ describe("Data Quality Checks Page (Phase 5)", () => {
 
     expect(await screen.findByRole("heading", { name: /^Data Quality Checks$/i })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: /Run Checks/i })).toBeInTheDocument();
+    // Generated rules come from the current version; an uncleaned file points to the safe fixes.
+    expect(screen.getByTestId("contract-source-note")).toHaveTextContent(/describe your file as uploaded/i);
+    expect(screen.getByRole("link", { name: /Apply the safe fixes first/i })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/quality?datasetId=")
+    );
 
     fireEvent.click(screen.getByRole("button", { name: /Run Checks/i }));
 

@@ -128,13 +128,27 @@ class CleaningDiffSummary(BaseModel):
 
 
 class DatasetRowsResponse(BaseModel):
-    """One page of a file's rows, for previewing it without downloading."""
+    """One page of a file's rows, for previewing it without downloading.
+
+    Paging, sorting, search and the changed-rows filter all run on the server, so they cover the
+    whole file rather than only the rows already loaded.
+    """
 
     dataset_id: str
     columns: list[str]
     rows: list[dict[str, CellValue]]
     offset: int = Field(ge=0)
     total_rows: int = Field(ge=0)
+    # Rows left after the search and changed-rows filter (equals total_rows when neither is on).
+    matched_rows: int = Field(default=0, ge=0)
+    # 1-based position of each returned row in the cleaned file, so numbering survives sorting.
+    row_numbers: list[int] = Field(default_factory=list)
+    # Per returned row: the original upload's value for each cell that cleaning changed.
+    changes: list[dict[str, CellValue]] = Field(default_factory=list)
+    # False when the cleaned rows can't be traced back to the original (no highlighting then).
+    diff_available: bool = False
+    changed_row_count: int = Field(default=0, ge=0)
+    changed_cell_count: int = Field(default=0, ge=0)
 
 
 class AutoCleanResponse(BaseModel):
@@ -149,6 +163,8 @@ class AutoCleanResponse(BaseModel):
     score_breakdown_after: QualityScoreBreakdown
     diff: CleaningDiffSummary
     fixes: list[str]
+    # The same fixes as committable steps, so each can be switched off before applying.
+    steps: list["AutoCleanStep"] = Field(default_factory=list)
     after_columns: list[str]
     after_preview_rows: list[dict[str, CellValue]]
 
@@ -206,3 +222,38 @@ class CleaningRecipeResponse(BaseModel):
     operations: list[CleaningOperation] = Field(default_factory=list)
     python_script: str
     summary: str
+
+
+class AutoCleanStep(BaseModel):
+    """One suggested fix from the one-click clean, as an operation that can be committed."""
+
+    index: int = Field(ge=0)
+    operation: CleaningOperation
+    description: str
+    cells_changed: int = Field(ge=0)
+    rows_removed: int = Field(ge=0)
+    columns_removed: int = Field(ge=0)
+
+
+class AutoCleanApplyRequest(BaseModel):
+    """Commit the one-click fixes as a real snapshot, minus any the person switched off."""
+
+    skip_steps: list[int] = Field(
+        default_factory=list, description="Indexes of AutoCleanResponse.steps to leave out."
+    )
+    expected_version: int | None = Field(
+        default=None,
+        ge=0,
+        description="Version the page was showing; the apply is refused (409) if it has moved on.",
+    )
+
+
+class AutoCleanApplyResponse(CleaningResponse):
+    """Result of committing the one-click fixes."""
+
+    applied_steps: list[int]
+    # Chosen steps that no longer fit the current version (e.g. a column you already removed).
+    skipped_steps: list[int] = Field(default_factory=list)
+
+
+AutoCleanResponse.model_rebuild()

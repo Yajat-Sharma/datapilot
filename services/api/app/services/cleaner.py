@@ -330,6 +330,31 @@ def _apply_convert_dtype(
     )
 
 
+def apply_operation(
+    df: pd.DataFrame, op: CleaningOperation
+) -> tuple[pd.DataFrame, OperationChangeSummary]:
+    """Run one cleaning operation and summarise what it changed."""
+    if op.operation_type == "remove_duplicates":
+        return _apply_remove_duplicates(df)
+    if op.operation_type == "fill_missing_numeric":
+        return _apply_fill_missing_numeric(df, op)
+    if op.operation_type == "fill_missing_categorical":
+        return _apply_fill_missing_categorical(df, op)
+    if op.operation_type == "remove_columns":
+        return _apply_remove_columns(df, op)
+    if op.operation_type == "trim_whitespace":
+        return _apply_trim_whitespace(df, op)
+    if op.operation_type == "standardize_text_case":
+        return _apply_standardize_text_case(df, op)
+    if op.operation_type == "convert_dtype":
+        return _apply_convert_dtype(df, op)
+    if op.operation_type == "standardize_dates":
+        return _apply_standardize_dates(df, op)
+    if op.operation_type == "merge_text_values":
+        return _apply_merge_text_values(df, op)
+    raise CleaningValidationError(f"Unsupported operation '{op.operation_type}'.")
+
+
 def run_cleaning_pipeline(
     source_df: pd.DataFrame,
     operations: list[CleaningOperation],
@@ -349,26 +374,7 @@ def run_cleaning_pipeline(
         step_rows_before = int(working_df.shape[0])
         step_cols_before = int(working_df.shape[1])
 
-        if op.operation_type == "remove_duplicates":
-            working_df, summary = _apply_remove_duplicates(working_df)
-        elif op.operation_type == "fill_missing_numeric":
-            working_df, summary = _apply_fill_missing_numeric(working_df, op)
-        elif op.operation_type == "fill_missing_categorical":
-            working_df, summary = _apply_fill_missing_categorical(working_df, op)
-        elif op.operation_type == "remove_columns":
-            working_df, summary = _apply_remove_columns(working_df, op)
-        elif op.operation_type == "trim_whitespace":
-            working_df, summary = _apply_trim_whitespace(working_df, op)
-        elif op.operation_type == "standardize_text_case":
-            working_df, summary = _apply_standardize_text_case(working_df, op)
-        elif op.operation_type == "convert_dtype":
-            working_df, summary = _apply_convert_dtype(working_df, op)
-        elif op.operation_type == "standardize_dates":
-            working_df, summary = _apply_standardize_dates(working_df, op)
-        elif op.operation_type == "merge_text_values":
-            working_df, summary = _apply_merge_text_values(working_df, op)
-        else:
-            raise CleaningValidationError(f"Unsupported operation '{op.operation_type}'.")
+        working_df, summary = apply_operation(working_df, op)
 
         operation_summaries.append(summary)
         total_cells_changed += summary.cells_changed
