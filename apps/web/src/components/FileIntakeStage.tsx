@@ -12,7 +12,6 @@ import {
   Lock,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   Trash2,
   UploadCloud,
   X,
@@ -85,7 +84,6 @@ interface FileIntakeStageProps {
   onSelectFile: (file: File | null) => void;
   onClearError: () => void;
   onAnalyze: () => void;
-  onTrySample?: () => void;
   /** Excel only: the workbook's visible sheets (null until listed). */
   excelSheets?: ExcelSheetInfo[] | null;
   selectedSheet?: string | null;
@@ -106,7 +104,6 @@ export function FileIntakeStage({
   onSelectFile,
   onClearError,
   onAnalyze,
-  onTrySample,
   excelSheets = null,
   selectedSheet = null,
   sheetsLoading = false,
@@ -285,17 +282,6 @@ export function FileIntakeStage({
                 <FolderOpen className="size-4" aria-hidden="true" />
                 <span>Browse files</span>
               </button>
-
-              {onTrySample && (
-                <button
-                  type="button"
-                  onClick={onTrySample}
-                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-5 py-2 text-sm font-medium text-[var(--ink-primary)] transition-colors duration-200 hover:border-[var(--accent-ink)] hover:text-[var(--accent-ink)]"
-                >
-                  <Sparkles className="size-4" aria-hidden="true" />
-                  <span>Try a sample file</span>
-                </button>
-              )}
             </div>
 
             {onImportSheetLink && (
