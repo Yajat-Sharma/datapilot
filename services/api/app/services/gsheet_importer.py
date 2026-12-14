@@ -20,8 +20,10 @@ from app.core.exceptions import CSVValidationError, FileTooLargeError
 from app.schemas.upload import UploadPreviewResponse
 from app.services.csv_processor import _parse_csv_and_store
 
-_SHEET_PATH = re.compile(r"^/spreadsheets/d/([A-Za-z0-9_-]{20,})(?:/|$)")
-_PUBLISHED_PATH = re.compile(r"^/spreadsheets/d/e/([A-Za-z0-9_-]{20,})(?:/|$)")
+# Signed-in links can carry an account (/u/0/) or Workspace domain (/a/example.com/) segment.
+_ACCOUNT_PREFIX = r"^/(?:a/[A-Za-z0-9.-]+/)?spreadsheets/(?:u/\d{1,3}/)?"
+_SHEET_PATH = re.compile(_ACCOUNT_PREFIX + r"d/([A-Za-z0-9_-]{20,})(?:/|$)")
+_PUBLISHED_PATH = re.compile(_ACCOUNT_PREFIX + r"d/e/([A-Za-z0-9_-]{20,})(?:/|$)")
 _GID = re.compile(r"^\d{1,12}$")
 MAX_REDIRECTS = 5
 TIMEOUT_SECONDS = 20.0

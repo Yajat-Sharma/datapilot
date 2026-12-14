@@ -39,6 +39,7 @@ def recommendation_to_operation(rec: CleaningRecommendation) -> CleaningOperatio
         strategy=params.get("strategy") if isinstance(params.get("strategy"), str) else None,
         target_dtype=params.get("target_dtype") if isinstance(params.get("target_dtype"), str) else None,
         case_style=params.get("case_style") if isinstance(params.get("case_style"), str) else None,
+        date_order=params.get("date_order") if isinstance(params.get("date_order"), str) else None,
     )
 
 
@@ -81,7 +82,10 @@ def build_auto_clean(session: DatasetSession) -> AutoCleanResult:
     working_df, working_profile = original.df, original.profile
 
     for _ in range(MAX_PASSES):
-        new_ops = [recommendation_to_operation(r) for r in working_profile.recommendations]
+        # Fixes that need a person's eye (dates that read two ways) are offered, never auto-applied.
+        new_ops = [
+            recommendation_to_operation(r) for r in working_profile.recommendations if r.auto_apply
+        ]
         new_ops = _usable_operations(session, working_df, working_profile, new_ops)
         if not new_ops:
             break

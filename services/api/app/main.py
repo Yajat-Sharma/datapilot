@@ -15,7 +15,7 @@ from app.api.routes.health import router as health_router
 from app.api.routes.monthly import router as monthly_router
 from app.api.routes.upload import router as upload_router
 from app.core.config import get_settings
-from app.core.exceptions import register_exception_handlers
+from app.core.exceptions import CatchAllErrorsMiddleware, register_exception_handlers
 
 
 @asynccontextmanager
@@ -38,6 +38,8 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    # Added first so it sits inside CORS: unexpected 500s keep their CORS headers.
+    app.add_middleware(CatchAllErrorsMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,

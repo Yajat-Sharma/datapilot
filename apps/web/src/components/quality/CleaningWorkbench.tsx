@@ -6,13 +6,20 @@ import type {
   CleaningOperation,
   CleaningOperationType,
   ColumnProfile,
+  DateOrder,
+  NearDuplicateGroup,
   SnapshotMeta,
   TargetDtype,
   TextCaseStyle,
+  TextCluster,
 } from "@/types/quality";
 
 interface CleaningWorkbenchProps {
   columns: ColumnProfile[];
+  /** Rows sharing an ID or email but differing elsewhere, shown for review only. */
+  nearDuplicateGroups?: NearDuplicateGroup[];
+  /** All such groups found; the list above may be cut short. */
+  nearDuplicateGroupCount?: number;
   queuedOperations: CleaningOperation[];
   history: SnapshotMeta[];
   currentVersion: number;
@@ -45,6 +52,7 @@ export function columnsForOperation(op: CleaningOperationType, columns: ColumnPr
       return columns.filter((c) => !isNumericDtype(c.pandas_dtype) && !isBoolDtype(c.pandas_dtype));
     case "trim_whitespace":
     case "standardize_text_case":
+    case "standardize_dates":
       return columns.filter(
         (c) =>
           !isNumericDtype(c.pandas_dtype) && !isBoolDtype(c.pandas_dtype) && !isDateDtype(c.pandas_dtype)
@@ -59,7 +67,25 @@ const NO_COLUMNS_MESSAGE: Partial<Record<CleaningOperationType, string>> = {
   fill_missing_categorical: "There are no text columns in this file to fill.",
   trim_whitespace: "There are no text columns in this file to tidy.",
   standardize_text_case: "There are no text columns in this file to tidy.",
+  standardize_dates: "There are no text columns with dates in this file.",
 };
+
+const DATE_ORDER_LABEL: Record<DateOrder, string> = {
+  auto: "read from the values",
+  DMY: "day first",
+  MDY: "month first",
+};
+
+/** Map every other spelling in a cluster onto the one the user chose to keep. */
+export function mergeOperationForCluster(column: string, cluster: TextCluster, keep: string): CleaningOperation {
+  const valueMap: Record<string, string> = {};
+  for (const variant of cluster.variants) {
+    if (variant.value !== keep) {
+      valueMap[variant.value] = keep;
+    }
+  }
+  return { operation_type: "merge_text_values", columns: [column], value_map: valueMap };
+}
 
 function describeOperation(op: CleaningOperation): string {
   switch (op.operation_type) {
@@ -83,11 +109,20 @@ function describeOperation(op: CleaningOperation): string {
       return op.case_style === "most_frequent" || !op.case_style
         ? `Merge case variants to the most common spelling in ${op.columns.join(", ")}`
         : `Standardize text case (${op.case_style}) in ${op.columns.join(", ")}`;
+    case "standardize_dates":
+      return `Write dates in ${op.columns.join(", ")} as YYYY-MM-DD (${DATE_ORDER_LABEL[op.date_order ?? "auto"]})`;
+    case "merge_text_values": {
+      const kept = Array.from(new Set(Object.values(op.value_map ?? {})));
+      const merged = Object.keys(op.value_map ?? {});
+      return `In ${op.columns[0]}, change ${merged.map((v) => `"${v}"`).join(", ")} to "${kept.join('", "')}"`;
+    }
   }
 }
 
 export function CleaningWorkbench({
   columns,
+  nearDuplicateGroups = [],
+  nearDuplicateGroupCount,
   queuedOperations,
   history,
   currentVersion,
@@ -113,6 +148,11 @@ export function CleaningWorkbench({
   const [targetDtype, setTargetDtype] = useState<TargetDtype>("float");
   const [trimAllText, setTrimAllText] = useState<boolean>(true);
   const [caseStyle, setCaseStyle] = useState<TextCaseStyle>("most_frequent");
+  const [dateOrder, setDateOrder] = useState<DateOrder>("auto");
+  // Chosen spelling per cluster, keyed "column::cluster index"; defaults to the suggestion.
+  const [clusterChoice, setClusterChoice] = useState<Record<string, string>>({});
+  const clusterColumns = columns.filter((c) => (c.text_clusters?.length ?? 0) > 0);
+  const totalNearDuplicates = nearDuplicateGroupCount ?? nearDuplicateGroups.length;
   const [showBuilder, setShowBuilder] = useState<boolean>(true);
   const [showHistory, setShowHistory] = useState<boolean>(false);
 
@@ -171,6 +211,12 @@ export function CleaningWorkbench({
         operation_type: "standardize_text_case",
         columns: [effectiveCol],
         case_style: caseStyle,
+      });
+    } else if (opType === "standardize_dates") {
+      onAddOperation({
+        operation_type: "standardize_dates",
+        columns: [effectiveCol],
+        date_order: dateOrder,
       });
     }
   };
@@ -282,6 +328,7 @@ export function CleaningWorkbench({
             <option value="fill_missing_categorical">Fill empty text cells</option>
             <option value="trim_whitespace">Remove extra spaces</option>
             <option value="standardize_text_case">Fix mixed spelling / case</option>
+            <option value="standardize_dates">Write dates as YYYY-MM-DD</option>
             <option value="convert_dtype">Change column type</option>
             <option value="remove_columns">Delete a column</option>
           </select>
@@ -422,6 +469,24 @@ export function CleaningWorkbench({
           </div>
         )}
 
+        {opType === "standardize_dates" && (
+          <div>
+            <label htmlFor="date-order-select" className="block text-xs font-medium text-[#6e6e73]">
+              Dates like 05/03/2026 are
+            </label>
+            <select
+              id="date-order-select"
+              value={dateOrder}
+              onChange={(e) => setDateOrder(e.target.value as DateOrder)}
+              className="mt-1.5 w-full rounded-xl border border-black/10 bg-white px-3 py-2 text-sm text-[#1d1d1f]"
+            >
+              <option value="auto">Read from the other values (never guessed)</option>
+              <option value="DMY">Day first (5 March)</option>
+              <option value="MDY">Month first (May 3)</option>
+            </select>
+          </div>
+        )}
+
         <div className="flex items-end">
           <button
             type="button"
@@ -433,6 +498,125 @@ export function CleaningWorkbench({
             <span>Add Operation</span>
           </button>
         </div>
+        </div>
+      )}
+
+      {/* Suggestions that need a person's choice: never applied automatically */}
+      {(clusterColumns.length > 0 || totalNearDuplicates > 0) && (
+        <div className="space-y-4 rounded-2xl border border-black/6 bg-[#fbfbfd] p-4">
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#6e6e73]">
+              Worth a look
+            </h3>
+            <p className="mt-0.5 text-xs text-[#6e6e73]">
+              DataPilot never changes these on its own. Pick what to keep, or leave them as they are.
+            </p>
+          </div>
+
+          {clusterColumns.map((col) =>
+            (col.text_clusters ?? []).map((cluster, index) => {
+              const key = `${col.name}::${index}`;
+              const keep = clusterChoice[key] ?? cluster.suggested_value;
+              const keepIsVariant = cluster.variants.some((v) => v.value === keep);
+              return (
+                <fieldset
+                  key={key}
+                  className="rounded-xl border border-black/8 bg-white px-4 py-3"
+                >
+                  <legend className="px-1 text-sm font-medium text-[#1d1d1f]">
+                    Similar spellings in {col.name}
+                  </legend>
+                  <div className="mt-1 flex flex-wrap gap-x-5 gap-y-1.5">
+                    {cluster.variants.map((variant) => (
+                      <label
+                        key={variant.value}
+                        className="inline-flex cursor-pointer items-center gap-2 text-sm text-[#1d1d1f]"
+                      >
+                        <input
+                          type="radio"
+                          name={`cluster-${key}`}
+                          value={variant.value}
+                          checked={keep === variant.value}
+                          onChange={() => setClusterChoice((prev) => ({ ...prev, [key]: variant.value }))}
+                        />
+                        <span>
+                          &ldquo;{variant.value}&rdquo;{" "}
+                          <span className="text-xs text-[#86868b]">({variant.count} rows)</span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() =>
+                      onAddOperation(
+                        mergeOperationForCluster(col.name, cluster, keepIsVariant ? keep : cluster.suggested_value)
+                      )
+                    }
+                    className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-[#fbfbfd] px-3.5 py-1.5 text-xs font-medium text-[#1d1d1f] transition hover:bg-[#f5f5f7] disabled:opacity-50"
+                  >
+                    <Plus className="size-3.5" aria-hidden="true" />
+                    <span>Use &ldquo;{keepIsVariant ? keep : cluster.suggested_value}&rdquo; for all of these</span>
+                  </button>
+                </fieldset>
+              );
+            })
+          )}
+
+          {totalNearDuplicates > 0 && (
+            <div className="rounded-xl border border-black/8 bg-white px-4 py-3">
+              <p className="text-sm font-medium text-[#1d1d1f]">
+                {totalNearDuplicates} set(s) of rows share an ID or email but differ elsewhere
+              </p>
+              <p className="mt-0.5 text-xs text-[#6e6e73]">
+                They may be the same record entered twice, or a real update. Nothing is removed: check
+                them in your source file.
+              </p>
+              <ul className="mt-3 space-y-3">
+                {nearDuplicateGroups.map((group) => {
+                  const shown = [group.key_column, ...group.differing_columns.slice(0, 4)];
+                  return (
+                    <li key={`${group.key_column}-${group.key_value}`}>
+                      <p className="text-xs text-[#1d1d1f]">
+                        {group.key_column} <span className="font-mono">{group.key_value}</span>: rows{" "}
+                        {group.row_numbers.join(", ")} differ in {group.differing_columns.join(", ")}
+                      </p>
+                      <div className="mt-1.5 overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead>
+                            <tr className="text-[#6e6e73]">
+                              <th scope="col" className="py-1 pr-3 font-medium">Row</th>
+                              {shown.map((c) => (
+                                <th key={c} scope="col" className="py-1 pr-3 font-medium">{c}</th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {group.rows.map((row, i) => (
+                              <tr key={group.row_numbers[i] ?? i} className="border-t border-black/6">
+                                <td className="py-1 pr-3 text-[#86868b]">{group.row_numbers[i]}</td>
+                                {shown.map((c) => (
+                                  <td key={c} className="py-1 pr-3 text-[#1d1d1f]">
+                                    {row[c] === null || row[c] === undefined ? "(empty)" : String(row[c])}
+                                  </td>
+                                ))}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+              {totalNearDuplicates > nearDuplicateGroups.length && (
+                <p className="mt-2 text-xs text-[#6e6e73]">
+                  Showing the first {nearDuplicateGroups.length} of {totalNearDuplicates}.
+                </p>
+              )}
+            </div>
+          )}
         </div>
       )}
 

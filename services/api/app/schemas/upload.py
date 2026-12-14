@@ -36,6 +36,10 @@ class UploadPreviewResponse(BaseModel):
     sheet_name: str | None = Field(
         default=None, description="Worksheet the data came from, for Excel uploads."
     )
+    notes: list[str] = Field(
+        default_factory=list,
+        description="Plain-language notes about how the file was read (e.g. total rows left out).",
+    )
 
 
 class ExcelSheetInfo(BaseModel):
@@ -76,3 +80,4 @@ class PdfUploadResponse(BaseModel):
     column_count: int = Field(default=0, ge=0)
     columns: list[str] = Field(default_factory=list)
     preview_rows: list[dict[str, CellValue]] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)

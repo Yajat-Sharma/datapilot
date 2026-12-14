@@ -71,7 +71,11 @@ export function Navbar({
   const [slowCheck, setSlowCheck] = useState(false);
 
   useEffect(() => {
-    if (apiHealth !== "checking") return;
+    // Reset when the check finishes, so a later re-check starts quiet instead of "waking up".
+    if (apiHealth !== "checking") {
+      setSlowCheck(false);
+      return;
+    }
     const timer = window.setTimeout(() => setSlowCheck(true), 2500);
     return () => window.clearTimeout(timer);
   }, [apiHealth]);
@@ -193,6 +197,28 @@ export function Navbar({
                 const isCurrent = idx === currentStep;
                 const isBefore = currentStep >= 0 && idx < currentStep;
                 const state = isCurrent ? "current" : isBefore ? "before" : "after";
+                // Clean, Insights and Dashboard need a file; before one is picked they're shown but inert.
+                const needsFile = idx > 0 && !activeDatasetId && !isCurrent;
+                if (needsFile) {
+                  return (
+                    <li key={step.id} className="step-item" data-state={state}>
+                      <ChevronRight className="step-sep size-3.5 text-[#c7c7cc]" aria-hidden="true" />
+                      <span
+                        className="step-link"
+                        data-state={state}
+                        aria-disabled="true"
+                        title="Upload a file first"
+                        style={{ opacity: 0.5, cursor: "not-allowed" }}
+                      >
+                        <span className="step-dot" aria-hidden="true">
+                          {idx + 1}
+                        </span>
+                        <span className="step-label">{step.label}</span>
+                        <span className="visually-hidden">{`, step ${idx + 1} of ${steps.length}, upload a file first`}</span>
+                      </span>
+                    </li>
+                  );
+                }
                 return (
                   <li key={step.id} className="step-item" data-state={state}>
                     {idx > 0 && (

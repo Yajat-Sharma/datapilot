@@ -18,12 +18,19 @@ class CleaningOperation(BaseModel):
         "convert_dtype",
         "trim_whitespace",
         "standardize_text_case",
+        "standardize_dates",
+        "merge_text_values",
     ]
     columns: list[str] = Field(default_factory=list)
     strategy: Literal["mean", "median", "mode", "custom"] | None = None
     custom_value: str | None = None
     target_dtype: Literal["integer", "float", "string", "boolean", "datetime"] | None = None
     case_style: Literal["most_frequent", "title", "lower", "upper"] | None = None
+    # standardize_dates: how numeric dates like 05/03/2026 are read. 'auto' uses the order the
+    # column's own values prove (25/03 is day-first) and refuses to guess when none does.
+    date_order: Literal["auto", "DMY", "MDY"] | None = None
+    # merge_text_values: exact spelling -> the value the user chose to keep.
+    value_map: dict[str, str] | None = None
 
     @model_validator(mode="after")
     def validate_operation_fields(self) -> "CleaningOperation":
@@ -54,6 +61,18 @@ class CleaningOperation(BaseModel):
                 raise ValueError(
                     "standardize_text_case case_style must be 'most_frequent', 'title', 'lower', or 'upper'."
                 )
+        elif self.operation_type == "standardize_dates":
+            if not self.columns:
+                raise ValueError("standardize_dates requires at least one column.")
+            if self.date_order is None:
+                self.date_order = "auto"
+        elif self.operation_type == "merge_text_values":
+            if len(self.columns) != 1:
+                raise ValueError("merge_text_values requires exactly one column.")
+            if not self.value_map:
+                raise ValueError("merge_text_values requires value_map (spelling -> value to keep).")
+            if any(old == new for old, new in self.value_map.items()):
+                raise ValueError("merge_text_values value_map must not map a value to itself.")
         return self
 
 

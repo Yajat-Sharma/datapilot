@@ -43,6 +43,13 @@ def test_share_links_become_export_urls() -> None:
     assert build_export_url(
         f"https://docs.google.com/spreadsheets/d/e/2PACX-{SHEET_ID}/pubhtml?gid=7"
     ) == f"https://docs.google.com/spreadsheets/d/e/2PACX-{SHEET_ID}/pub?output=csv&gid=7"
+    # Links copied while signed in carry an account or Workspace-domain segment.
+    assert build_export_url(
+        f"https://docs.google.com/spreadsheets/u/0/d/{SHEET_ID}/edit#gid=3"
+    ) == f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv&gid=3"
+    assert build_export_url(
+        f"https://docs.google.com/a/example.com/spreadsheets/d/{SHEET_ID}/edit"
+    ) == f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv"
 
 
 @pytest.mark.parametrize(

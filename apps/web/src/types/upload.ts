@@ -21,6 +21,8 @@ export interface UploadPreviewResponse {
   preview_rows: Record<string, CellValue>[];
   /** Worksheet the data came from, for Excel uploads. */
   sheet_name?: string | null;
+  /** Plain-language notes on how the file was read (e.g. total rows left out). */
+  notes?: string[];
 }
 
 export interface ExcelSheetInfo {
@@ -49,6 +51,7 @@ export interface PdfUploadResponse {
   column_count: number;
   columns: string[];
   preview_rows: Record<string, CellValue>[];
+  notes?: string[];
 }
 
 export interface RecentAnalysisRecord extends UploadPreviewResponse {

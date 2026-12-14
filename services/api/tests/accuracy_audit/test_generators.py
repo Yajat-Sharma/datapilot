@@ -62,7 +62,7 @@ def test_dates_dataset_hire_date_column_is_parseable_by_the_real_engine():
     for e in gt.errors_of_type("date_format"):
         if e.column != "hire_date":
             continue
-        assert parsed.loc[e.row] == e.expected_fix
+        assert parsed.loc[e.row] == pd.Timestamp(e.expected_fix)
 
 
 def test_dates_dataset_signup_date_column_is_parseable_by_the_real_engine():
@@ -75,7 +75,7 @@ def test_dates_dataset_signup_date_column_is_parseable_by_the_real_engine():
     for e in gt.errors_of_type("date_format"):
         if e.column != "signup_date":
             continue
-        assert parsed.loc[e.row] == e.expected_fix
+        assert parsed.loc[e.row] == pd.Timestamp(e.expected_fix)
 
 
 def test_dates_dataset_last_review_date_column_is_parseable_by_the_real_engine():
@@ -88,7 +88,7 @@ def test_dates_dataset_last_review_date_column_is_parseable_by_the_real_engine()
     for e in gt.errors_of_type("date_format"):
         if e.column != "last_review_date":
             continue
-        assert parsed.loc[e.row] == e.expected_fix
+        assert parsed.loc[e.row] == pd.Timestamp(e.expected_fix)
 
 
 @pytest.mark.parametrize(

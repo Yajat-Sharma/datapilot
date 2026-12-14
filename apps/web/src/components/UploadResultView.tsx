@@ -8,6 +8,16 @@ interface UploadResultViewProps {
   result: UploadPreviewResponse;
 }
 
+/** What kind of file the dataset came from, for the badge (not every upload is a CSV). */
+function sourceLabel(result: UploadPreviewResponse): string {
+  const ext = result.filename.toLowerCase().split(".").pop();
+  if (ext === "xlsx" || ext === "xlsm") {
+    return result.sheet_name ? `Excel · ${result.sheet_name}` : "Excel workbook";
+  }
+  if (ext === "pdf") return "PDF table";
+  return "Valid CSV";
+}
+
 function renderCellValue(value: CellValue) {
   if (value === null || value === undefined || value === "") {
     return <span className="italic text-[#86868b]">null</span>;
@@ -45,7 +55,7 @@ export function UploadResultView({ result }: UploadResultViewProps) {
 
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700">
-            Valid CSV
+            {sourceLabel(result)}
           </span>
           {result.dataset_id && (
             <>
@@ -67,6 +77,14 @@ export function UploadResultView({ result }: UploadResultViewProps) {
           )}
         </div>
       </div>
+
+      {result.notes && result.notes.length > 0 && (
+        <ul className="mt-4 space-y-1 rounded-2xl bg-[#f5f5f7] px-4 py-3 text-xs text-[#6e6e73]">
+          {result.notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+      )}
 
       {/* Summary Metrics */}
       <dl className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">

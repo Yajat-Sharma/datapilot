@@ -117,5 +117,8 @@ describe("Navbar", () => {
     expect(screen.queryByRole("navigation", { name: "Next step" })).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Can't reach DataPilot");
     expect(screen.getByRole("link", { name: /Your file/ })).toHaveAttribute("href", "/");
+    // Steps that need a file aren't links until one is picked.
+    expect(screen.queryByRole("link", { name: /Clean/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Clean").closest("[aria-disabled]")).toHaveAttribute("aria-disabled", "true");
   });
 });

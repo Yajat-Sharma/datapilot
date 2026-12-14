@@ -285,6 +285,11 @@ def make_dates_dataset(seed: int = 3) -> tuple[pd.DataFrame, GroundTruth]:
       every single value independently forces the month-first reading -- unambiguous by
       construction, no anchoring row needed either.
 
+    ``expected_fix`` for every ``date_format`` row is the ISO text ``"YYYY-MM-DD"`` that the
+    engine's ``standardize_dates`` step writes (dates stay text, so nothing else in the row or the
+    export changes). Auto-clean only applies that step to a column whose every value reads one
+    way, so hire_date's day-first rows stay unfixed (false negatives) next to its ambiguous ones.
+
     Each column was confirmed, by calling ``recipe_runtime.convert_dtype`` on it directly, to
     parse with zero NaT and to match every ``date_format`` row's ``expected_fix`` exactly (see
     test_dates_dataset_hire_date_column_is_parseable_by_the_real_engine and its signup_date /
@@ -310,7 +315,7 @@ def make_dates_dataset(seed: int = 3) -> tuple[pd.DataFrame, GroundTruth]:
             errors.append(
                 InjectedError(
                     row=i, column="hire_date", error_type="date_format",
-                    expected_fix=pd.Timestamp(year=year, month=month, day=day),
+                    expected_fix=f"{year:04d}-{month:02d}-{day:02d}",
                     must_not_autofix=False,
                 )
             )
@@ -339,7 +344,7 @@ def make_dates_dataset(seed: int = 3) -> tuple[pd.DataFrame, GroundTruth]:
         errors.append(
             InjectedError(
                 row=i, column="signup_date", error_type="date_format",
-                expected_fix=pd.Timestamp(year=year, month=month, day=day),
+                expected_fix=f"{year:04d}-{month:02d}-{day:02d}",
                 must_not_autofix=False,
             )
         )
@@ -356,7 +361,7 @@ def make_dates_dataset(seed: int = 3) -> tuple[pd.DataFrame, GroundTruth]:
         errors.append(
             InjectedError(
                 row=i, column="last_review_date", error_type="date_format",
-                expected_fix=pd.Timestamp(year=year, month=month, day=day),
+                expected_fix=f"{year:04d}-{month:02d}-{day:02d}",
                 must_not_autofix=False,
             )
         )

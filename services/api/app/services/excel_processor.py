@@ -24,6 +24,7 @@ from app.schemas.upload import ExcelSheetInfo, ExcelSheetListResponse, UploadPre
 from app.services.dataset_store import get_dataset_store
 from app.services.serializers import dataframe_to_preview_rows
 from app.services.type_inference import infer_column_types
+from app.services.summary_rows import split_summary_rows, summary_rows_note
 
 CHUNK_SIZE_BYTES = 64 * 1024
 # .xlsx files are zip archives; a small file can expand to a huge sheet, so cap the cells read.
@@ -191,8 +192,12 @@ def _read_sheet_rows(worksheet) -> list[list[str]]:  # type: ignore[no-untyped-d
     return rows
 
 
-def sheet_rows_to_dataframe(rows: list[list[str]]) -> pd.DataFrame:
-    """Turn raw sheet rows into a typed DataFrame using the detected header row."""
+def sheet_rows_to_dataframe(rows: list[list[str]], notes: list[str] | None = None) -> pd.DataFrame:
+    """Turn raw sheet rows into a typed DataFrame using the detected header row.
+
+    Total/subtotal rows are left out (see ``summary_rows``); a note saying so is appended to
+    ``notes`` when given.
+    """
     non_empty = [row for row in rows if any(cell.strip() for cell in row)]
     if not non_empty:
         raise CSVValidationError("This sheet is empty. Pick a sheet that contains a table.")
@@ -210,7 +215,10 @@ def sheet_rows_to_dataframe(rows: list[list[str]]) -> pd.DataFrame:
         raise CSVValidationError("This sheet is empty. Pick a sheet that contains a table.")
 
     columns = _unique_column_names([padded[0][col] for col in keep])
-    data = [[row[col] for col in keep] for row in padded[1:]]
+    data, removed = split_summary_rows([[row[col] for col in keep] for row in padded[1:]])
+    note = summary_rows_note(len(removed))
+    if note and notes is not None:
+        notes.append(note)
 
     raw_df = pd.DataFrame(data, columns=columns, dtype=object)
     # Exactly-empty cells are missing, as with CSV uploads (na_values=[""]); "  " stays text.
@@ -266,7 +274,8 @@ def _parse_excel_and_store(
     finally:
         workbook.close()
 
-    df = sheet_rows_to_dataframe(rows)
+    notes: list[str] = []
+    df = sheet_rows_to_dataframe(rows, notes)
     session = get_dataset_store().create_session(
         filename=filename, file_size_bytes=file_size_bytes, df=df
     )
@@ -279,6 +288,7 @@ def _parse_excel_and_store(
         columns=[str(col) for col in df.columns],
         preview_rows=dataframe_to_preview_rows(df, limit=preview_limit),
         sheet_name=chosen_sheet,
+        notes=notes,
     )
 
 

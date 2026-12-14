@@ -1,5 +1,6 @@
 """Safe PDF upload validation, text/table extraction, and scanned-document detection."""
 
+import re
 import tempfile
 from pathlib import Path
 from uuid import uuid4
@@ -14,6 +15,7 @@ from app.core.exceptions import CSVValidationError, FileTooLargeError
 from app.schemas.upload import PdfUploadResponse
 from app.services.dataset_store import get_dataset_store
 from app.services.type_inference import infer_column_types
+from app.services.summary_rows import split_summary_rows, summary_rows_note
 from app.services.serializers import dataframe_to_preview_rows
 
 CHUNK_SIZE_BYTES = 64 * 1024
@@ -97,8 +99,39 @@ def _deduplicate_headers(raw_headers: list[str | None]) -> list[str]:
     return cleaned
 
 
-def _tables_to_dataframe(raw_tables: list[list[list[str | None]]]) -> pd.DataFrame | None:
-    """Convert extracted PDF tables into a clean DataFrame without silently dropping data."""
+_TEXT_TABLE_SETTINGS = {"vertical_strategy": "text", "horizontal_strategy": "text"}
+
+
+def _looks_like_data_table(table: list[list[str | None]] | None) -> bool:
+    """Whether a text-aligned table is real data rather than a paragraph split into columns.
+
+    Needs 3+ columns and 3+ body rows, mostly filled cells, and a column that is mostly numbers.
+    """
+    if not table or len(table) < 4:
+        return False
+    width = max(len(row) for row in table)
+    if width < 3:
+        return False
+    body = table[1:]
+    cells = [cell for row in body for cell in row]
+    filled = [c for c in cells if isinstance(c, str) and c.strip()]
+    if len(filled) < 0.6 * width * len(body):
+        return False
+    for col in range(width):
+        values = [row[col] for row in body if col < len(row) and isinstance(row[col], str) and row[col].strip()]
+        numeric = sum(1 for v in values if re.fullmatch(r"[\s(+-]*[$€£¥₹]?[\d.,\s]+%?\)?", v))
+        if values and numeric >= 0.8 * len(body):
+            return True
+    return False
+
+
+def _tables_to_dataframe(
+    raw_tables: list[list[list[str | None]]], notes: list[str] | None = None
+) -> pd.DataFrame | None:
+    """Convert extracted PDF tables into a clean DataFrame without silently dropping data.
+
+    Total/subtotal rows are left out (see ``summary_rows``) and a note is appended to ``notes``.
+    """
     valid_tables = [t for t in raw_tables if t and len(t) >= 2 and any(any(c for c in r) for r in t)]
     if not valid_tables:
         return None
@@ -122,6 +155,11 @@ def _tables_to_dataframe(raw_tables: list[list[list[str | None]]]) -> pd.DataFra
                 normalized_row.append(None)
             if any(val is not None for val in normalized_row):
                 rows.append(normalized_row)
+
+    rows, removed = split_summary_rows(rows)
+    note = summary_rows_note(len(removed))
+    if note and notes is not None:
+        notes.append(note)
 
     if not rows:
         return None
@@ -157,6 +195,13 @@ def _extract_pdf_contents(
                 total_images += len(page.images)
                 page_tables = page.extract_tables() or []
                 extracted_tables.extend(page_tables)
+
+            if not extracted_tables:
+                # Borderless statements and invoices have no ruling lines for the default
+                # strategy to follow; fall back to aligning columns on the words themselves.
+                for page in pdf.pages:
+                    text_tables = page.extract_tables(_TEXT_TABLE_SETTINGS) or []
+                    extracted_tables.extend(t for t in text_tables if _looks_like_data_table(t))
     except CSVValidationError:
         raise
     except Exception as exc:
@@ -169,7 +214,8 @@ def _extract_pdf_contents(
     words = full_text.split()
     has_meaningful_text = sum(1 for ch in full_text if ch.isalnum()) >= 10
 
-    df = _tables_to_dataframe(extracted_tables)
+    notes: list[str] = []
+    df = _tables_to_dataframe(extracted_tables, notes)
 
     if not has_meaningful_text and df is None:
         reason = (
@@ -219,6 +265,7 @@ def _extract_pdf_contents(
         column_count=int(df.shape[1]),
         columns=columns,
         preview_rows=dataframe_to_preview_rows(df, limit=preview_limit),
+        notes=notes,
     )
 
 

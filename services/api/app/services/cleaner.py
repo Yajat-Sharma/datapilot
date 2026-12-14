@@ -196,6 +196,62 @@ def _apply_standardize_text_case(
     )
 
 
+def _ensure_text_columns(df: pd.DataFrame, columns: list[str], action: str) -> list[str]:
+    target_cols = _ensure_columns_exist(df, columns)
+    for col in target_cols:
+        series = df[col]
+        if (
+            pd.api.types.is_numeric_dtype(series)
+            or pd.api.types.is_bool_dtype(series)
+            or pd.api.types.is_datetime64_any_dtype(series)
+        ):
+            raise CleaningValidationError(f"Column '{col}' is not a text column, so it can't {action}.")
+    return target_cols
+
+
+def _apply_standardize_dates(
+    df: pd.DataFrame, op: CleaningOperation
+) -> tuple[pd.DataFrame, OperationChangeSummary]:
+    target_cols = _ensure_text_columns(df, op.columns, "have its dates rewritten")
+    working = df.copy(deep=True)
+    order = op.date_order or "auto"
+    cells_changed = 0
+    for col in target_cols:
+        standardized = _run_runtime_step(runtime.standardize_dates, working[col], order)
+        cells_changed += _count_changed_text_cells(working[col], standardized)
+        working[col] = standardized
+    return working, OperationChangeSummary(
+        operation_type="standardize_dates",
+        description=f"Rewrote {cells_changed} date(s) as YYYY-MM-DD in {', '.join(target_cols)}",
+        cells_changed=cells_changed,
+        rows_removed=0,
+        columns_removed=0,
+    )
+
+
+def _apply_merge_text_values(
+    df: pd.DataFrame, op: CleaningOperation
+) -> tuple[pd.DataFrame, OperationChangeSummary]:
+    col = _ensure_text_columns(df, op.columns, "have its spellings merged")[0]
+    working = df.copy(deep=True)
+    mapping = dict(op.value_map or {})
+    merged = runtime.replace_text_values(working[col], mapping)
+    cells_changed = _count_changed_text_cells(working[col], merged)
+    working[col] = merged
+    targets = sorted(set(mapping.values()))
+    return working, OperationChangeSummary(
+        operation_type="merge_text_values",
+        description=(
+            f"Merged {cells_changed} cell(s) in {col} into "
+            + ", ".join(f"'{t}'" for t in targets[:3])
+            + (" and more" if len(targets) > 3 else "")
+        ),
+        cells_changed=cells_changed,
+        rows_removed=0,
+        columns_removed=0,
+    )
+
+
 def _compute_column_drift(
     before_profile: DatasetProfileReport, after_profile: DatasetProfileReport
 ) -> list[ColumnDriftMetric]:
@@ -307,6 +363,10 @@ def run_cleaning_pipeline(
             working_df, summary = _apply_standardize_text_case(working_df, op)
         elif op.operation_type == "convert_dtype":
             working_df, summary = _apply_convert_dtype(working_df, op)
+        elif op.operation_type == "standardize_dates":
+            working_df, summary = _apply_standardize_dates(working_df, op)
+        elif op.operation_type == "merge_text_values":
+            working_df, summary = _apply_merge_text_values(working_df, op)
         else:
             raise CleaningValidationError(f"Unsupported operation '{op.operation_type}'.")
 

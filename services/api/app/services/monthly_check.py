@@ -134,6 +134,8 @@ def describe_operation(op: CleaningOperation) -> str:
         "convert_dtype": f"Convert {cols} to {op.target_dtype}",
         "trim_whitespace": f"Trim extra spaces{on or ' in text columns'}",
         "standardize_text_case": f"Standardize text case{on or ' in text columns'}",
+        "standardize_dates": f"Write dates{on} as YYYY-MM-DD",
+        "merge_text_values": f"Merge spelling variants{on}",
     }.get(op.operation_type, op.operation_type.replace("_", " ").capitalize())
 
 

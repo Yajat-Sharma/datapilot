@@ -42,6 +42,15 @@ def _step_lines(op: CleaningOperation) -> list[str]:
             f"    cleaned[{col!r}] = standardize_text_case(cleaned[{col!r}], {style!r})"
             for col in op.columns
         ]
+    if op.operation_type == "standardize_dates":
+        order = op.date_order or "auto"
+        return [
+            f"    cleaned[{col!r}] = standardize_dates(cleaned[{col!r}], {order!r})"
+            for col in op.columns
+        ]
+    if op.operation_type == "merge_text_values":
+        col = op.columns[0]
+        return [f"    cleaned[{col!r}] = replace_text_values(cleaned[{col!r}], {dict(op.value_map or {})!r})"]
     if op.operation_type == "convert_dtype":
         col = op.columns[0]
         return [f"    cleaned[{col!r}] = convert_dtype(cleaned[{col!r}], {op.target_dtype!r})"]

@@ -40,6 +40,26 @@ class FlaggedAnomalyRow(BaseModel):
     row_preview: dict[str, Any] = Field(default_factory=dict)
 
 
+class TextCluster(BaseModel):
+    """Spellings in one column that probably mean the same thing ('North America' / 'N. America').
+
+    Only a suggestion: nothing changes until the user picks the value to keep.
+    """
+
+    variants: list[CategoryFrequency]
+    suggested_value: str
+
+
+class NearDuplicateGroup(BaseModel):
+    """Rows that share a key (an ID or email) but differ elsewhere, listed for review, never deleted."""
+
+    key_column: str
+    key_value: str
+    row_numbers: list[int]
+    differing_columns: list[str]
+    rows: list[dict[str, Any]] = Field(default_factory=list)
+
+
 class ColumnProfile(BaseModel):
     """Detailed column-level quality metrics and distribution profile."""
 
@@ -58,6 +78,7 @@ class ColumnProfile(BaseModel):
     issues: list[str] = Field(default_factory=list)
     numeric_stats: NumericStats | None = None
     top_categories: list[CategoryFrequency] = Field(default_factory=list)
+    text_clusters: list[TextCluster] = Field(default_factory=list)
 
 
 class QualityScoreBreakdown(BaseModel):
@@ -82,6 +103,7 @@ class CleaningRecommendation(BaseModel):
         "standardize_text_case",
         "convert_dtype",
         "remove_columns",
+        "standardize_dates",
     ]
     title: str
     description: str
@@ -89,6 +111,9 @@ class CleaningRecommendation(BaseModel):
     priority: Literal["high", "medium", "low"]
     column: str | None = None
     suggested_params: dict[str, Any] = Field(default_factory=dict)
+    # False when the fix is right for most rows but some need a person's eye (one-click auto-clean
+    # skips it; it is still offered in the custom cleaning view).
+    auto_apply: bool = True
 
 
 class DatasetProfileReport(BaseModel):
@@ -110,3 +135,5 @@ class DatasetProfileReport(BaseModel):
     columns: list[ColumnProfile]
     recommendations: list[CleaningRecommendation]
     flagged_rows: list[FlaggedAnomalyRow] = Field(default_factory=list)
+    near_duplicate_groups: list[NearDuplicateGroup] = Field(default_factory=list)
+    near_duplicate_group_count: int = Field(default=0, ge=0)

@@ -4,26 +4,98 @@
     {
       "name": "web",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "apps/web", "run", "dev"],
+      "runtimeArgs": [
+        "--prefix",
+        "apps/web",
+        "run",
+        "dev"
+      ],
       "port": 3000
+    },
+    {
+      "name": "web-alt",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "apps/web",
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "3005"
+      ],
+      "port": 3005,
+      "autoPort": false
     },
     {
       "name": "web-prod",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "apps/web", "run", "start", "--", "--port", "3100"],
+      "runtimeArgs": [
+        "--prefix",
+        "apps/web",
+        "run",
+        "start",
+        "--",
+        "--port",
+        "3100"
+      ],
       "port": 3100
     },
     {
       "name": "api",
       "runtimeExecutable": "services/api/.venv/Scripts/python.exe",
       "runtimeArgs": [
-        "-m", "uvicorn", "app.main:app",
-        "--app-dir", "services/api",
-        "--reload", "--reload-dir", "services/api/app",
-        "--host", "127.0.0.1", "--port", "8000"
+        "-m",
+        "uvicorn",
+        "app.main:app",
+        "--app-dir",
+        "services/api",
+        "--reload",
+        "--reload-dir",
+        "services/api/app",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8000"
       ],
       "url": "http://127.0.0.1:8000",
       "port": 8000
+    },
+    {
+      "name": "api-review",
+      "runtimeExecutable": "services/api/.venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "-m",
+        "uvicorn",
+        "app.main:app",
+        "--app-dir",
+        "services/api",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8011"
+      ],
+      "env": {
+        "CORS_ORIGINS": "http://localhost:3012,http://127.0.0.1:3012"
+      },
+      "url": "http://127.0.0.1:8011",
+      "port": 8011,
+      "autoPort": false
+    },
+    {
+      "name": "web-review",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "apps/web",
+        "run",
+        "start",
+        "--",
+        "--port",
+        "3012"
+      ],
+      "port": 3012,
+      "autoPort": false
     }
   ]
 }

@@ -35,7 +35,30 @@ async function readCsvSliceText(file: File): Promise<string> {
   });
 }
 
+const CSV_DELIMITER_CANDIDATES = [",", ";", "\t", "|"] as const;
+
+/** Mirrors the API's sniffing: the delimiter whose rows most often match the header's width. */
+function detectCsvDelimiter(text: string): string {
+  let best = ",";
+  let bestScore: [number, number] = [0, 0];
+  for (const candidate of CSV_DELIMITER_CANDIDATES) {
+    const rows = splitCsvRows(text, candidate, 50);
+    if (rows.length === 0 || rows[0].length < 2) continue;
+    const width = rows[0].length;
+    const consistency = rows.filter((r) => r.length === width).length / rows.length;
+    if (consistency > bestScore[0] || (consistency === bestScore[0] && width > bestScore[1])) {
+      best = candidate;
+      bestScore = [consistency, width];
+    }
+  }
+  return best;
+}
+
 function parseCsvPreviewRows(text: string, maxRows = 7): string[][] {
+  return splitCsvRows(text, detectCsvDelimiter(text), maxRows);
+}
+
+function splitCsvRows(text: string, delimiter: string, maxRows: number): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
@@ -54,7 +77,7 @@ function parseCsvPreviewRows(text: string, maxRows = 7): string[][] {
       }
     } else if (ch === '"') {
       inQuotes = true;
-    } else if (ch === ",") {
+    } else if (ch === delimiter) {
       row.push(cell);
       cell = "";
     } else if (ch === "\n" || ch === "\r") {

@@ -32,6 +32,21 @@ export interface FlaggedAnomalyRow {
   row_preview: Record<string, CellValue>;
 }
 
+/** Spellings in one column that probably mean the same thing; nothing changes until the user picks one. */
+export interface TextCluster {
+  variants: CategoryFrequency[];
+  suggested_value: string;
+}
+
+/** Rows that share a key (an ID or email) but differ elsewhere: listed for review, never deleted. */
+export interface NearDuplicateGroup {
+  key_column: string;
+  key_value: string;
+  row_numbers: number[];
+  differing_columns: string[];
+  rows: Record<string, CellValue>[];
+}
+
 export interface ColumnProfile {
   name: string;
   inferred_type: InferredColumnType;
@@ -48,6 +63,7 @@ export interface ColumnProfile {
   issues: string[];
   numeric_stats: NumericStats | null;
   top_categories: CategoryFrequency[];
+  text_clusters?: TextCluster[];
 }
 
 export interface QualityScoreBreakdown {
@@ -65,7 +81,9 @@ export type CleaningOperationType =
   | "remove_columns"
   | "convert_dtype"
   | "trim_whitespace"
-  | "standardize_text_case";
+  | "standardize_text_case"
+  | "standardize_dates"
+  | "merge_text_values";
 
 export interface CleaningRecommendation {
   id: string;
@@ -76,6 +94,8 @@ export interface CleaningRecommendation {
   priority: "high" | "medium" | "low";
   column: string | null;
   suggested_params: Record<string, unknown>;
+  /** False when one-click cleaning skips this fix because some rows need a person's eye. */
+  auto_apply?: boolean;
 }
 
 export interface DatasetProfileReport {
@@ -95,10 +115,14 @@ export interface DatasetProfileReport {
   columns: ColumnProfile[];
   recommendations: CleaningRecommendation[];
   flagged_rows?: FlaggedAnomalyRow[];
+  near_duplicate_groups?: NearDuplicateGroup[];
+  near_duplicate_group_count?: number;
 }
 
 export type TargetDtype = "integer" | "float" | "string" | "boolean" | "datetime";
 export type TextCaseStyle = "most_frequent" | "title" | "lower" | "upper";
+/** How numeric dates like 05/03/2026 are read: from the column's own values, day-first or month-first. */
+export type DateOrder = "auto" | "DMY" | "MDY";
 
 export interface CleaningOperation {
   operation_type: CleaningOperationType;
@@ -107,6 +131,9 @@ export interface CleaningOperation {
   custom_value?: string | null;
   target_dtype?: TargetDtype | null;
   case_style?: TextCaseStyle | null;
+  date_order?: DateOrder | null;
+  /** merge_text_values: exact spelling -> the value to keep. */
+  value_map?: Record<string, string> | null;
 }
 
 export interface OperationChangeSummary {

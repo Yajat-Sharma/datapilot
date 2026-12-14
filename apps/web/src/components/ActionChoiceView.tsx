@@ -207,7 +207,7 @@ export function ActionChoiceView({ datasetState, pdfOnlyResult }: ActionChoiceVi
           }`}
         >
           <div>
-            <div className="inline-flex size-12 items-center justify-center rounded-2xl bg-[#f5f5f7] text-[#1d1d1f] transition-colors group-hover:bg-[#1d1d1f] group-hover:text-white">
+            <div className="inline-flex size-12 items-center justify-center rounded-2xl bg-[#f5f5f7] text-[#0071e3] transition-colors group-hover:bg-[#0071e3] group-hover:text-white">
               <Compass className="size-5" aria-hidden="true" />
             </div>
 
@@ -222,7 +222,7 @@ export function ActionChoiceView({ datasetState, pdfOnlyResult }: ActionChoiceVi
             </p>
           </div>
 
-          <div className="mt-7 flex items-center justify-between border-t border-black/6 pt-4 text-sm font-medium text-[#1d1d1f]">
+          <div className="mt-7 flex items-center justify-between border-t border-black/6 pt-4 text-sm font-medium text-[#0071e3]">
             <span>Open statistical analysis</span>
             <ArrowRight
               className="size-4 transition-transform group-hover:translate-x-0.5"

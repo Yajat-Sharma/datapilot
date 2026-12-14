@@ -13,9 +13,13 @@ function originOf(value: string | undefined): string | null {
 }
 
 // The page only talks to its own site, the DataPilot API and (when accounts are on) Supabase.
+// Without NEXT_PUBLIC_API_URL the local API may be reached as 127.0.0.1 or localhost; allow both.
+const apiOrigins = originOf(process.env.NEXT_PUBLIC_API_URL)
+  ? [originOf(process.env.NEXT_PUBLIC_API_URL)]
+  : ["http://127.0.0.1:8000", "http://localhost:8000"];
 const connectSources = [
   "'self'",
-  originOf(process.env.NEXT_PUBLIC_API_URL) ?? "http://127.0.0.1:8000",
+  ...apiOrigins,
   originOf(process.env.NEXT_PUBLIC_SUPABASE_URL),
 ].filter(Boolean);
 

@@ -84,11 +84,23 @@ def test_rates_are_none_not_fabricated_when_their_denominator_is_zero():
 
 
 def test_precision_is_none_when_engine_fixes_nothing_but_recall_is_still_zero():
-    df, gt = make_dates_dataset()
+    # The outliers fixture: auto-clean has no step that acts on outliers, so nothing is fixed.
+    df, gt = make_outliers_dataset()
     metrics = score(gt, run_pipeline(df))
     assert metrics.true_positives == 0 and metrics.false_positives == 0
     assert metrics.precision is None
     assert metrics.recall == 0.0
+
+
+def test_auto_clean_rewrites_only_dates_that_read_one_way():
+    """last_review_date (every value month-first) is rewritten as ISO text; hire_date, where
+    some values read both ways, is left for the user, so its ambiguous rows are never touched."""
+    df, gt = make_dates_dataset()
+    metrics = score(gt, run_pipeline(df))
+    assert metrics.false_positives == 0
+    assert metrics.precision == 1.0
+    assert metrics.true_positives == 24  # signup_date (already ISO) + last_review_date
+    assert metrics.false_negatives == 6  # hire_date's day-first rows: offered, not auto-applied
 
 
 def test_near_duplicate_removed_by_a_later_auto_clean_pass_is_scored_not_fabricated():

@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 
-from app.api.deps import upload_rate_limit, upload_settings
+from app.api.deps import sheet_listing_rate_limit, upload_rate_limit, upload_settings
 from app.core.config import Settings
 from app.schemas.upload import (
     ExcelSheetListResponse,
@@ -32,7 +32,11 @@ async def upload_csv(
         await file.close()
 
 
-@router.post("/upload/excel/sheets", response_model=ExcelSheetListResponse)
+@router.post(
+    "/upload/excel/sheets",
+    dependencies=[Depends(sheet_listing_rate_limit)],
+    response_model=ExcelSheetListResponse,
+)
 async def list_excel_sheets(
     file: UploadFile = File(..., description=".xlsx workbook to list sheets from"),
     settings: Settings = Depends(upload_settings),

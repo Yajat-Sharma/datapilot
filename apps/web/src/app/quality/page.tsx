@@ -10,6 +10,7 @@ import { BeforeAfterComparison } from "@/components/quality/BeforeAfterCompariso
 import { CleaningWorkbench } from "@/components/quality/CleaningWorkbench";
 import { CleanedFileCard } from "@/components/quality/CleanedFileCard";
 import { HealthScoreCard } from "@/components/quality/HealthScoreCard";
+import { ReproducibleRecipesCard } from "@/components/quality/ReproducibleRecipesCard";
 import {
   ApiError,
   applyCleaning,
@@ -331,6 +332,11 @@ function QualityWorkspace() {
                   subtitle="We fixed everything we found. Your original upload is kept as it was."
                   downloadHref={getAutoCleanExportUrl(datasetState.dataset_id, fileFormat)}
                   downloadLabel={`Download cleaned ${formatLabel}`}
+                  alternateDownload={
+                    fileFormat === "pdf"
+                      ? { href: getAutoCleanExportUrl(datasetState.dataset_id, "csv"), label: "or as CSV" }
+                      : undefined
+                  }
                   diff={autoClean.diff}
                   fixes={autoClean.fixes}
                   columns={autoClean.after_columns}
@@ -365,6 +371,8 @@ function QualityWorkspace() {
 
             <CleaningWorkbench
               columns={datasetState.profile.columns}
+              nearDuplicateGroups={datasetState.profile.near_duplicate_groups}
+              nearDuplicateGroupCount={datasetState.profile.near_duplicate_group_count}
               queuedOperations={queuedOperations}
               history={datasetState.history}
               currentVersion={datasetState.current_version}
@@ -396,6 +404,14 @@ function QualityWorkspace() {
                   fileFormat
                 )}
                 downloadLabel={`Download custom ${formatLabel}`}
+                alternateDownload={
+                  fileFormat === "pdf"
+                    ? {
+                        href: getExportCsvUrl(datasetState.dataset_id, datasetState.current_version, "csv"),
+                        label: "or as CSV",
+                      }
+                    : undefined
+                }
                 changes={customSteps}
                 fixes={[]}
                 columns={datasetState.columns}
@@ -407,6 +423,17 @@ function QualityWorkspace() {
                 }}
               />
             )}
+
+            <ReproducibleRecipesCard
+              datasetId={datasetState.dataset_id}
+              filename={datasetState.filename}
+              columns={datasetState.columns}
+              currentVersion={datasetState.current_version}
+              onQueueBatch={(ops) => {
+                setPreviewedKey(null);
+                setQueuedOperations((prev) => [...prev, ...ops]);
+              }}
+            />
           </div>
         )}
       </main>

@@ -226,6 +226,15 @@ function mockApi(overrides: { state?: object; autoClean?: object } = {}) {
     if (url.includes("/clean/preview")) return json({ ...APPLIED, is_preview: true, current_version: 0 });
     if (url.includes("/clean/apply")) return json(APPLIED);
     if (url.includes("/undo") || url.includes("/reset")) return json(undone);
+    if (url.includes("/recipe"))
+      return json({
+        dataset_id: "ds-test-123",
+        filename: "sales.csv",
+        current_version: 1,
+        operations: [],
+        python_script: "",
+        summary: "",
+      });
     return json(state);
   });
 }

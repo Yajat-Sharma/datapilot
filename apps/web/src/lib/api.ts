@@ -85,16 +85,33 @@ function wait(ms: number, signal?: AbortSignal | null): Promise<void> {
  * fail at the network level, so try again a few times before giving up.
  */
 const NETWORK_RETRY_DELAYS_MS = [3000, 8000, 15000];
+/**
+ * If the server answered this recently it is awake, so a network-level failure is a real error
+ * (often a crash the browser reports as a CORS failure), not a cold start: retry once, briefly.
+ */
+const RECENTLY_ONLINE_MS = 2 * 60 * 1000;
+const AWAKE_RETRY_DELAYS_MS = [1500];
+let lastResponseAt = 0;
 
 async function safeFetch(input: string, init?: RequestInit): Promise<Response> {
+  const awake = Date.now() - lastResponseAt < RECENTLY_ONLINE_MS;
+  const delays = awake ? AWAKE_RETRY_DELAYS_MS : NETWORK_RETRY_DELAYS_MS;
   for (let attempt = 0; ; attempt++) {
     try {
-      return await fetch(input, init);
+      const response = await fetch(input, init);
+      lastResponseAt = Date.now();
+      return response;
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") {
         throw error;
       }
-      const delay = NETWORK_RETRY_DELAYS_MS[attempt];
+      const delay = delays[attempt];
+      if (delay === undefined && awake) {
+        throw new ApiError(
+          "The server couldn't finish this request. Try again, and if it keeps failing, save the file in a standard format and upload it again.",
+          0
+        );
+      }
       if (delay === undefined) {
         throw new ApiError(
           "DataPilot's server isn't responding right now. Check your connection and try again in a minute.",

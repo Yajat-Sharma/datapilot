@@ -11,7 +11,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.core.config import Settings, get_settings
 from app.core.exceptions import FileTooLargeError
 from app.services.auth import CurrentUser, verify_access_token
-from app.services.rate_limit import client_key, get_upload_limiter
+from app.services.rate_limit import client_key, get_sheet_listing_limiter, get_upload_limiter
 from app.services.subscriptions import (
     Plan,
     SubscriptionStoreError,
@@ -74,7 +74,15 @@ async def upload_settings(
 
 def upload_rate_limit(request: Request) -> None:
     """Refuse an upload or import when this visitor has sent too many recently."""
-    wait_seconds = get_upload_limiter().hit(client_key(request))
+    _raise_if_limited(get_upload_limiter().hit(client_key(request)))
+
+
+def sheet_listing_rate_limit(request: Request) -> None:
+    """Refuse listing workbook sheets when this visitor has listed too many recently."""
+    _raise_if_limited(get_sheet_listing_limiter().hit(client_key(request)))
+
+
+def _raise_if_limited(wait_seconds: float | None) -> None:
     if wait_seconds is not None:
         minutes = max(1, ceil(wait_seconds / 60))
         raise HTTPException(

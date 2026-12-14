@@ -72,3 +72,12 @@ def client_key(request: Request) -> str:
 @lru_cache
 def get_upload_limiter() -> SlidingWindowLimiter:
     return SlidingWindowLimiter(get_settings().upload_rate_limit_per_10_min, UPLOAD_WINDOW_SECONDS)
+
+
+@lru_cache
+def get_sheet_listing_limiter() -> SlidingWindowLimiter:
+    """Listing sheets stores nothing but still unzips a workbook, so it gets its own, looser limit.
+
+    It is kept apart from the upload limit so picking a sheet doesn't use up two uploads.
+    """
+    return SlidingWindowLimiter(get_settings().upload_rate_limit_per_10_min * 2, UPLOAD_WINDOW_SECONDS)

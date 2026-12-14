@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { FileSpreadsheet, Link2, RefreshCw } from "lucide-react";
+import { ArrowLeft, FileSpreadsheet, Link2, RefreshCw } from "lucide-react";
 import {
   PageShell,
   cardClass,
@@ -147,6 +147,13 @@ export function MonthlyCheckView() {
 
   return (
     <PageShell width="max-w-4xl">
+      <Link
+        href="/"
+        className="mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-[#0071e3] hover:underline"
+      >
+        <ArrowLeft className="size-3.5" aria-hidden="true" />
+        <span>Back to home</span>
+      </Link>
       <p className="text-sm font-medium text-[var(--accent-ink)]">Monthly check</p>
       <h1 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">{check.name}</h1>
 

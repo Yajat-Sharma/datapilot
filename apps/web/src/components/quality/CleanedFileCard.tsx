@@ -45,6 +45,8 @@ interface CleanedFileCardProps {
   headingId: string;
   /** When given, a "Preview cleaned file" button opens the whole file in a window. */
   preview?: { datasetId: string; which: "auto_clean" | "current"; fileLabel: string };
+  /** A second, smaller download link (e.g. the CSV of a cleaned PDF table). */
+  alternateDownload?: { href: string; label: string };
 }
 
 export function CleanedFileCard({
@@ -61,6 +63,7 @@ export function CleanedFileCard({
   tone = "primary",
   headingId,
   preview,
+  alternateDownload,
 }: CleanedFileCardProps) {
   const [showPreview, setShowPreview] = useState(false);
   const parts = changes ?? (diff ? summarizeChanges(diff) : []);
@@ -91,6 +94,15 @@ export function CleanedFileCard({
               fileLabel={preview.fileLabel}
               fixes={fixes}
             />
+          )}
+          {alternateDownload && (
+            <a
+              href={alternateDownload.href}
+              download
+              className="text-sm font-medium text-[#0071e3] underline-offset-2 hover:underline"
+            >
+              {alternateDownload.label}
+            </a>
           )}
           <DownloadButton href={downloadHref} download variant={tone}>
             {downloadLabel}
