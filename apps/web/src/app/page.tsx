@@ -17,6 +17,7 @@ import {
   fetchHealth,
   importGoogleSheet,
   listExcelSheets,
+  listPdfTables,
   uploadCsvFile,
   uploadExcelFile,
   uploadPdfFile,
@@ -31,7 +32,7 @@ import {
   removeRecentAnalysis,
   saveRecentAnalysis,
 } from "@/lib/recentAnalyses";
-import type { ExcelSheetInfo, RecentAnalysisRecord } from "@/types/upload";
+import type { ExcelSheetInfo, PdfTableInfo, RecentAnalysisRecord } from "@/types/upload";
 import { planUploadLimit, useAccount } from "@/lib/account";
 import { SiteFooter } from "@/components/SiteFooter";
 
@@ -43,19 +44,27 @@ function sizeLimitMessage(limitMb: number): string {
   return `File exceeds the ${limitMb} MB upload limit.`;
 }
 
-/** What the user asked to analyze: a local file (and, for Excel, a sheet) or a Google Sheets link. */
+/**
+ * What the user asked to analyze: a local file (and, for Excel, a sheet; for a PDF, a table)
+ * or a Google Sheets link.
+ */
 type AnalysisSource =
-  | { kind: "file"; file: File; sheet: string | null }
+  | { kind: "file"; file: File; sheet: string | null; table: number | null }
   | { kind: "gsheet"; url: string };
 
 function isSameSource(a: AnalysisSource, b: AnalysisSource): boolean {
-  if (a.kind === "file" && b.kind === "file") return a.file === b.file && a.sheet === b.sheet;
+  if (a.kind === "file" && b.kind === "file")
+    return a.file === b.file && a.sheet === b.sheet && a.table === b.table;
   if (a.kind === "gsheet" && b.kind === "gsheet") return a.url === b.url;
   return false;
 }
 
 function isExcelName(name: string): boolean {
   return name.toLowerCase().endsWith(".xlsx");
+}
+
+function isPdfName(name: string): boolean {
+  return name.toLowerCase().endsWith(".pdf");
 }
 
 export const PDF_SESSION_STORAGE_KEY = "datapilot_last_pdf_text_v1";
@@ -79,6 +88,10 @@ export default function HomePage() {
   // Excel only: the workbook's sheets and the one to analyze.
   const [excelSheets, setExcelSheets] = useState<ExcelSheetInfo[] | null>(null);
   const [selectedSheet, setSelectedSheet] = useState<string | null>(null);
+  // PDF only: the tables found in it and the one to analyze.
+  const [pdfTables, setPdfTables] = useState<PdfTableInfo[] | null>(null);
+  const [selectedTable, setSelectedTable] = useState<number | null>(null);
+  // Set while a workbook's sheets or a PDF's tables are being listed.
   const [sheetsLoading, setSheetsLoading] = useState<boolean>(false);
   const sheetsRequestRef = useRef<AbortController | null>(null);
   // Set while a Google Sheets link is being imported (there's no local file then).
@@ -180,12 +193,43 @@ export default function HomePage() {
       });
   };
 
+  const loadPdfTables = (file: File) => {
+    sheetsRequestRef.current?.abort();
+    const controller = new AbortController();
+    sheetsRequestRef.current = controller;
+    setSheetsLoading(true);
+    listPdfTables(file, controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setApiHealth("online");
+        setPdfTables(result.tables);
+        setSelectedTable(result.default_table);
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        if (error instanceof ApiError && error.status === 0) setApiHealth("offline");
+        // Not fatal: analyzing still works and uses the largest table, and any real problem
+        // with the file is reported then.
+        setPdfTables(null);
+        setSelectedTable(null);
+      })
+      .finally(() => {
+        if (sheetsRequestRef.current === controller) {
+          sheetsRequestRef.current = null;
+          setSheetsLoading(false);
+        }
+      });
+  };
+
   const handleSelectFile = (file: File | null) => {
     sheetsRequestRef.current?.abort();
     sheetsRequestRef.current = null;
     setSheetsLoading(false);
     setExcelSheets(null);
     setSelectedSheet(null);
+    setPdfTables(null);
+    setSelectedTable(null);
     if (!file) {
       setSelectedFile(null);
       return;
@@ -199,6 +243,7 @@ export default function HomePage() {
     uploadedRef.current = null;
     setSelectedFile(file);
     if (isExcelName(file.name)) loadExcelSheets(file);
+    else if (isPdfName(file.name)) loadPdfTables(file);
   };
 
   const runAnalysisPipeline = async (
@@ -256,7 +301,7 @@ export default function HomePage() {
         datasetId = imported.dataset_id ?? null;
         saveRecentAnalysis(imported, source.url);
       } else if (file && lowerName.endsWith(".pdf")) {
-        const pdfResult = await uploadPdfFile(file, signal);
+        const pdfResult = await uploadPdfFile(file, source.kind === "file" ? source.table : null, signal);
         if (signal.aborted) return;
         setApiHealth("online");
         if (!pdfResult.has_tables || !pdfResult.dataset_id) {
@@ -279,6 +324,7 @@ export default function HomePage() {
           column_count: pdfResult.column_count,
           columns: pdfResult.columns,
           preview_rows: pdfResult.preview_rows,
+          table_name: pdfResult.table_name ?? null,
         });
       } else if (file && lowerName.endsWith(".xlsx")) {
         const excelResult = await uploadExcelFile(file, source.kind === "file" ? source.sheet : null, signal);
@@ -342,7 +388,12 @@ export default function HomePage() {
 
   const handleAnalyzeWithLaunch = () => {
     if (!selectedFile || sheetsLoading || isLaunching || isProcessing || inFlightRef.current) return;
-    const source: AnalysisSource = { kind: "file", file: selectedFile, sheet: selectedSheet };
+    const source: AnalysisSource = {
+      kind: "file",
+      file: selectedFile,
+      sheet: selectedSheet,
+      table: selectedTable,
+    };
 
     const prefersReducedMotion =
       typeof window !== "undefined" &&
@@ -392,6 +443,9 @@ export default function HomePage() {
             selectedSheet={selectedSheet}
             sheetsLoading={sheetsLoading}
             onSelectSheet={setSelectedSheet}
+            pdfTables={pdfTables}
+            selectedTable={selectedTable}
+            onSelectTable={setSelectedTable}
             onImportSheetLink={handleImportSheetLink}
             upgradeOffer={
               canUpgrade && intakeError === sizeLimitMessage(maxUploadMb) && proMaxUploadMb > maxUploadMb
@@ -432,7 +486,9 @@ export default function HomePage() {
               selectedFile
                 ? excelSheets && excelSheets.length > 1 && selectedSheet
                   ? `${selectedFile.name} · ${selectedSheet}`
-                  : selectedFile.name
+                  : pdfTables && pdfTables.length > 1 && selectedTable !== null && pdfTables[selectedTable]
+                    ? `${selectedFile.name} · ${pdfTables[selectedTable].name}`
+                    : selectedFile.name
                 : "Google Sheet"
             }
             sourceSizeBytes={selectedFile?.size ?? null}

@@ -52,6 +52,27 @@ export interface PdfUploadResponse {
   columns: string[];
   preview_rows: Record<string, CellValue>[];
   notes?: string[];
+  /** Which listed table the dataset holds (see PdfTableListResponse). */
+  table_index?: number | null;
+  /** The chosen table, e.g. "Table 2 (page 3)", when the PDF has several. */
+  table_name?: string | null;
+}
+
+export interface PdfTableInfo {
+  index: number;
+  /** e.g. "Table 2 (pages 3-4)" */
+  name: string;
+  first_page: number;
+  last_page: number;
+  row_count_estimate: number;
+  column_count: number;
+  columns: string[];
+}
+
+export interface PdfTableListResponse {
+  tables: PdfTableInfo[];
+  /** The largest table; null when the PDF has none. */
+  default_table: number | null;
 }
 
 export interface RecentAnalysisRecord extends UploadPreviewResponse {
@@ -59,4 +80,6 @@ export interface RecentAnalysisRecord extends UploadPreviewResponse {
   uploaded_at: string;
   /** The Google Sheets link it was imported from, if any. */
   source_url?: string | null;
+  /** PDF uploads with several tables: the one analyzed. */
+  table_name?: string | null;
 }

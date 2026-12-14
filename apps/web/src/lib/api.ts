@@ -19,6 +19,7 @@ import type {
 import type {
   ExcelSheetListResponse,
   HealthResponse,
+  PdfTableListResponse,
   PdfUploadResponse,
   UploadPreviewResponse,
 } from "@/types/upload";
@@ -203,9 +204,27 @@ export async function importGoogleSheet(
   return parseApiResponse<UploadPreviewResponse>(response, "Google Sheets import failed");
 }
 
-export async function uploadPdfFile(file: File, signal?: AbortSignal): Promise<PdfUploadResponse> {
+/** Lists the tables found in a PDF. Nothing is stored on the server. */
+export async function listPdfTables(file: File, signal?: AbortSignal): Promise<PdfTableListResponse> {
   const formData = new FormData();
   formData.append("file", file);
+  const response = await authedFetch(`${API_BASE_URL}/api/upload/pdf/tables`, {
+    method: "POST",
+    body: formData,
+    signal,
+  });
+  return parseApiResponse<PdfTableListResponse>(response, "Couldn't read the PDF");
+}
+
+/** Extracts a PDF; `table` picks one of the tables from listPdfTables (largest when null). */
+export async function uploadPdfFile(
+  file: File,
+  table: number | null,
+  signal?: AbortSignal
+): Promise<PdfUploadResponse> {
+  const formData = new FormData();
+  formData.append("file", file);
+  if (table !== null) formData.append("table", String(table));
 
   const response = await authedFetch(`${API_BASE_URL}/api/upload/pdf`, {
     method: "POST",
@@ -216,7 +235,17 @@ export async function uploadPdfFile(file: File, signal?: AbortSignal): Promise<P
   return parseApiResponse<PdfUploadResponse>(response, "PDF extraction failed");
 }
 
-export type ExportFormat = "csv" | "pdf";
+export type ExportFormat = "csv" | "pdf" | "xlsx";
+
+/** How each download format is named in the interface. */
+export const EXPORT_FORMAT_LABELS: Record<ExportFormat, string> = { csv: "CSV", pdf: "PDF", xlsx: "Excel" };
+
+/** The format a cleaned file goes back in: the one it was uploaded as. */
+export function exportFormatForFilename(filename: string): ExportFormat {
+  const lower = filename.toLowerCase();
+  if (lower.endsWith(".pdf")) return "pdf";
+  return lower.endsWith(".xlsx") ? "xlsx" : "csv";
+}
 
 export function getExportCsvUrl(
   datasetId: string,

@@ -214,7 +214,7 @@ export interface AutoCleanStep {
 export interface AutoCleanResponse {
   dataset_id: string;
   filename: string;
-  source_format: "csv" | "pdf";
+  source_format: "csv" | "pdf" | "xlsx";
   quality_score_before: number;
   quality_score_after: number;
   quality_grade_after: string;

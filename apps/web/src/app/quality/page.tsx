@@ -25,6 +25,8 @@ import {
   resetDataset,
   splitFilename,
   undoCleaning,
+  EXPORT_FORMAT_LABELS,
+  exportFormatForFilename,
   type ExportFormat,
 } from "@/lib/api";
 import { getLatestDatasetId } from "@/lib/recentAnalyses";
@@ -236,9 +238,10 @@ function QualityWorkspace() {
   };
 
   const filenameParts = datasetState ? splitFilename(datasetState.filename) : null;
-  const fileFormat: ExportFormat =
-    datasetState && datasetState.filename.toLowerCase().endsWith(".pdf") ? "pdf" : "csv";
-  const formatLabel = fileFormat === "pdf" ? "PDF" : "CSV";
+  const fileFormat: ExportFormat = datasetState ? exportFormatForFilename(datasetState.filename) : "csv";
+  const formatLabel = EXPORT_FORMAT_LABELS[fileFormat];
+  // The other spreadsheet formats are offered as smaller links beside the main download.
+  const otherFormats = (["csv", "xlsx"] as const).filter((format) => format !== fileFormat);
   const customSteps = datasetState ? datasetState.history.slice(1).map((snap) => snap.label) : [];
 
   return (
@@ -355,11 +358,10 @@ function QualityWorkspace() {
                   subtitle="We fixed everything we found. Your original upload is kept as it was."
                   downloadHref={getAutoCleanExportUrl(datasetState.dataset_id, fileFormat)}
                   downloadLabel={`Download cleaned ${formatLabel}`}
-                  alternateDownload={
-                    fileFormat === "pdf"
-                      ? { href: getAutoCleanExportUrl(datasetState.dataset_id, "csv"), label: "or as CSV" }
-                      : undefined
-                  }
+                  alternateDownloads={otherFormats.map((format) => ({
+                    href: getAutoCleanExportUrl(datasetState.dataset_id, format),
+                    label: EXPORT_FORMAT_LABELS[format],
+                  }))}
                   diff={autoClean.diff}
                   fixes={autoClean.fixes}
                   columns={autoClean.after_columns}
@@ -436,14 +438,10 @@ function QualityWorkspace() {
                   fileFormat
                 )}
                 downloadLabel={`Download custom ${formatLabel}`}
-                alternateDownload={
-                  fileFormat === "pdf"
-                    ? {
-                        href: getExportCsvUrl(datasetState.dataset_id, datasetState.current_version, "csv"),
-                        label: "or as CSV",
-                      }
-                    : undefined
-                }
+                alternateDownloads={otherFormats.map((format) => ({
+                  href: getExportCsvUrl(datasetState.dataset_id, datasetState.current_version, format),
+                  label: EXPORT_FORMAT_LABELS[format],
+                }))}
                 changes={customSteps}
                 fixes={[]}
                 columns={datasetState.columns}

@@ -81,3 +81,30 @@ class PdfUploadResponse(BaseModel):
     columns: list[str] = Field(default_factory=list)
     preview_rows: list[dict[str, CellValue]] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
+    table_index: int | None = Field(
+        default=None, ge=0, description="Which table (from /api/upload/pdf/tables) the dataset holds."
+    )
+    table_name: str | None = Field(
+        default=None, description='The chosen table, e.g. "Table 2 (page 3)", when the PDF has several.'
+    )
+
+
+class PdfTableInfo(BaseModel):
+    """One table found in a PDF: a header row and the rows under it, across pages."""
+
+    index: int = Field(ge=0)
+    name: str = Field(description='e.g. "Table 2 (pages 3-4)"')
+    first_page: int = Field(ge=1)
+    last_page: int = Field(ge=1)
+    row_count_estimate: int = Field(ge=0, description="Rows under the header, before cleaning.")
+    column_count: int = Field(ge=0)
+    columns: list[str] = Field(description="The table's header row.")
+
+
+class PdfTableListResponse(BaseModel):
+    """Tables offered for analysis by POST /api/upload/pdf/tables."""
+
+    tables: list[PdfTableInfo]
+    default_table: int | None = Field(
+        default=None, description="Index of the largest table; null when the PDF has none."
+    )

@@ -234,6 +234,10 @@ describe("DataPilot Redesigned Intake & Processing Journey (Screens 1 & 2)", () 
           { status: 200 }
         )
       )
+      // Picking a PDF first lists its tables; a scanned PDF has none.
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ tables: [], default_table: null }), { status: 200 })
+      )
       .mockResolvedValueOnce(
         new Response(
           JSON.stringify({
@@ -248,7 +252,9 @@ describe("DataPilot Redesigned Intake & Processing Journey (Screens 1 & 2)", () 
     const pdfFile = new File(["%PDF-1.4"], "scan.pdf", { type: "application/pdf" });
     fireEvent.change(input, { target: { files: [pdfFile] } });
 
-    fireEvent.click(screen.getByRole("button", { name: /Analyze my file/i }));
+    const analyze = screen.getByRole("button", { name: /Analyze my file/i });
+    await waitFor(() => expect(analyze).toBeEnabled());
+    fireEvent.click(analyze);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/scanned image document/i);
     expect(screen.getByRole("button", { name: /Choose another file/i })).toBeInTheDocument();

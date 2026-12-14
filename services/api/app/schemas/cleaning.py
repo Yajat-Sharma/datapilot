@@ -156,7 +156,7 @@ class AutoCleanResponse(BaseModel):
 
     dataset_id: str
     filename: str
-    source_format: Literal["csv", "pdf"]
+    source_format: Literal["csv", "pdf", "xlsx"]
     quality_score_before: float = Field(ge=0.0, le=100.0)
     quality_score_after: float = Field(ge=0.0, le=100.0)
     quality_grade_after: str

@@ -19,7 +19,14 @@ import {
 } from "lucide-react";
 import { FileTypeIcon } from "@/components/FileTypeIcon";
 import { HeroCleanupDemo } from "@/components/HeroCleanupDemo";
-import type { ExcelSheetInfo } from "@/types/upload";
+import type { ExcelSheetInfo, PdfTableInfo } from "@/types/upload";
+
+/** e.g. "Table 2 (pages 3-4) · Date, Description, Amount, … (~42 rows × 5 columns)" */
+export function pdfTableLabel(table: PdfTableInfo): string {
+  const shown = table.columns.slice(0, 3).join(", ");
+  const more = table.columns.length > 3 ? ", …" : "";
+  return `${table.name} · ${shown}${more} (~${table.row_count_estimate.toLocaleString()} rows × ${table.column_count} columns)`;
+}
 import { formatBytes, splitFilename } from "@/lib/api";
 
 async function readCsvSliceText(file: File): Promise<string> {
@@ -114,6 +121,10 @@ interface FileIntakeStageProps {
   selectedSheet?: string | null;
   sheetsLoading?: boolean;
   onSelectSheet?: (sheet: string) => void;
+  /** PDF only: the tables found in it (null until listed; listed while `sheetsLoading`). */
+  pdfTables?: PdfTableInfo[] | null;
+  selectedTable?: number | null;
+  onSelectTable?: (index: number) => void;
   /** Import a Google Sheet shared as "Anyone with the link". */
   onImportSheetLink?: (url: string) => void;
 }
@@ -133,10 +144,14 @@ export function FileIntakeStage({
   selectedSheet = null,
   sheetsLoading = false,
   onSelectSheet,
+  pdfTables = null,
+  selectedTable = null,
+  onSelectTable,
   onImportSheetLink,
 }: FileIntakeStageProps) {
   const inputId = useId();
   const sheetSelectId = useId();
+  const tableSelectId = useId();
   const linkInputId = useId();
   const [sheetLinkDraft, setSheetLinkDraft] = useState("");
   const [sheetLinkError, setSheetLinkError] = useState<string | null>(null);
@@ -440,6 +455,43 @@ export function FileIntakeStage({
                       <p className="text-xs text-[var(--ink-secondary)]">
                         Sheet: <span className="font-medium text-[var(--ink-primary)]">{excelSheets[0].name}</span>
                       </p>
+                    ) : null}
+                  </div>
+                )}
+
+                {isPdf && (sheetsLoading || (pdfTables && pdfTables.length > 1)) && (
+                  <div
+                    className={`mt-4 transition-opacity duration-200 ${isLaunching ? "opacity-0" : ""}`}
+                  >
+                    {sheetsLoading ? (
+                      <p role="status" className="text-xs text-[var(--ink-secondary)]">
+                        Looking for tables…
+                      </p>
+                    ) : pdfTables && pdfTables.length > 1 ? (
+                      <div>
+                        <label
+                          htmlFor={tableSelectId}
+                          className="block text-xs font-medium text-[var(--ink-secondary)]"
+                        >
+                          Table to analyze
+                        </label>
+                        <select
+                          id={tableSelectId}
+                          value={selectedTable ?? ""}
+                          onChange={(event) => onSelectTable?.(Number(event.target.value))}
+                          className="mt-1.5 min-h-10 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--ink-primary)] focus:border-[var(--accent-ink)] focus:outline-none sm:w-auto sm:min-w-64 sm:max-w-full"
+                        >
+                          {pdfTables.map((table) => (
+                            <option key={table.index} value={table.index}>
+                              {pdfTableLabel(table)}
+                            </option>
+                          ))}
+                        </select>
+                        <p className="mt-1.5 text-xs text-[var(--ink-tertiary)]">
+                          This PDF has {pdfTables.length} tables. A table that continues over several pages
+                          counts once.
+                        </p>
+                      </div>
                     ) : null}
                   </div>
                 )}

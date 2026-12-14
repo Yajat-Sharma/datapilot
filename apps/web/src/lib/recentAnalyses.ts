@@ -17,8 +17,13 @@ export function loadRecentAnalyses(): RecentAnalysisRecord[] {
   }
 }
 
+/** The part of a file an analysis used: an Excel sheet or a PDF table (null for the whole file). */
+export function recentAnalysisPart(item: Pick<RecentAnalysisRecord, "sheet_name" | "table_name">): string | null {
+  return item.sheet_name || item.table_name || null;
+}
+
 export function saveRecentAnalysis(
-  upload: UploadPreviewResponse,
+  upload: UploadPreviewResponse & { table_name?: string | null },
   sourceUrl: string | null = null
 ): RecentAnalysisRecord[] {
   const existing = loadRecentAnalyses();
@@ -32,12 +37,14 @@ export function saveRecentAnalysis(
     uploaded_at: new Date().toISOString(),
   };
 
+  // Re-analyzing the same file replaces its entry; another sheet or table of it gets its own.
   const deduped = existing.filter(
     (item) =>
       !(
         item.filename === upload.filename &&
         item.file_size_bytes === upload.file_size_bytes &&
-        item.row_count === upload.row_count
+        item.row_count === upload.row_count &&
+        recentAnalysisPart(item) === recentAnalysisPart(upload)
       )
   );
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { CheckCircle2, ChevronDown } from "lucide-react";
 import { DownloadButton } from "@/components/ui/DownloadButton";
 import { CleanedFilePreview } from "@/components/quality/CleanedFilePreview";
@@ -45,8 +45,8 @@ interface CleanedFileCardProps {
   headingId: string;
   /** When given, a "Preview cleaned file" button opens the whole file in a window. */
   preview?: { datasetId: string; which: "auto_clean" | "current"; fileLabel: string };
-  /** A second, smaller download link (e.g. the CSV of a cleaned PDF table). */
-  alternateDownload?: { href: string; label: string };
+  /** Smaller links to the same file in other formats, e.g. CSV and Excel copies of a cleaned PDF. */
+  alternateDownloads?: { href: string; label: string }[];
 }
 
 export function CleanedFileCard({
@@ -63,7 +63,7 @@ export function CleanedFileCard({
   tone = "primary",
   headingId,
   preview,
-  alternateDownload,
+  alternateDownloads = [],
 }: CleanedFileCardProps) {
   const [showPreview, setShowPreview] = useState(false);
   const parts = changes ?? (diff ? summarizeChanges(diff) : []);
@@ -95,14 +95,23 @@ export function CleanedFileCard({
               fixes={fixes}
             />
           )}
-          {alternateDownload && (
-            <a
-              href={alternateDownload.href}
-              download
-              className="text-sm font-medium text-[#0071e3] underline-offset-2 hover:underline"
-            >
-              {alternateDownload.label}
-            </a>
+          {alternateDownloads.length > 0 && (
+            <p className="text-sm text-[#6e6e73]">
+              Also as{" "}
+              {alternateDownloads.map((alt, index) => (
+                <Fragment key={alt.href}>
+                  {index > 0 && " · "}
+                  <a
+                    href={alt.href}
+                    download
+                    aria-label={`Also download as ${alt.label}`}
+                    className="font-medium text-[#0071e3] underline-offset-2 hover:underline"
+                  >
+                    {alt.label}
+                  </a>
+                </Fragment>
+              ))}
+            </p>
           )}
           <DownloadButton href={downloadHref} download variant={tone}>
             {downloadLabel}

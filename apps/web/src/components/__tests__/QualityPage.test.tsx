@@ -402,6 +402,38 @@ describe("Clean My Data page", () => {
       "href",
       expect.stringContaining("/auto-clean/export?format=pdf")
     );
+    // The same table can also be taken away as CSV or Excel.
+    expect(screen.getByRole("link", { name: "Also download as CSV" })).toHaveAttribute(
+      "href",
+      expect.stringMatching(/\/auto-clean\/export$/)
+    );
+    expect(screen.getByRole("link", { name: "Also download as Excel" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/auto-clean/export?format=xlsx")
+    );
+  });
+
+  it("offers Excel next to the CSV download, and Excel first for an Excel upload", async () => {
+    mockApi();
+    const { unmount } = render(<QualityPage />);
+    await screen.findByRole("link", { name: /Download cleaned CSV/i });
+    expect(screen.getByRole("link", { name: "Also download as Excel" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/auto-clean/export?format=xlsx")
+    );
+    expect(screen.queryByRole("link", { name: "Also download as CSV" })).not.toBeInTheDocument();
+    unmount();
+
+    mockApi({
+      state: { ...MOCK_STATE, filename: "book.xlsx" },
+      autoClean: { ...AUTO_CLEAN, filename: "book.xlsx", source_format: "xlsx" },
+    });
+    render(<QualityPage />);
+    expect(await screen.findByRole("link", { name: /Download cleaned Excel/i })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/auto-clean/export?format=xlsx")
+    );
+    expect(screen.getByRole("link", { name: "Also download as CSV" })).toBeInTheDocument();
   });
 
   it("applies only the chosen custom fix and shows the custom cleaned file below", async () => {

@@ -43,6 +43,7 @@ from app.services.recipe_generator import generate_pandas_recipe_script
 from app.services.recipe_runtime import escape_spreadsheet_formulas
 from app.services.serializers import dataframe_to_preview_rows
 from app.services.table_pdf import dataframe_to_pdf
+from app.services.table_xlsx import dataframe_to_xlsx
 
 router = APIRouter(prefix="/api/datasets", tags=["datasets"])
 
@@ -260,15 +261,20 @@ def reset_to_original(
     )
 
 
-ExportFormat = Literal["csv", "pdf"]
+ExportFormat = Literal["csv", "pdf", "xlsx"]
+_XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 _ESCAPE_HELP = (
     "Prefix text cells starting with =, +, -, @ (or tab/CR) with an apostrophe so spreadsheet "
-    "apps don't execute them. Set false for raw values in pipelines that never open in Excel."
+    "apps don't execute them. Set false for raw values in pipelines that never open in Excel. "
+    "CSV only: Excel (.xlsx) downloads store such text as text, unchanged."
 )
 
 
-def _source_format(filename: str) -> Literal["csv", "pdf"]:
-    return "pdf" if filename.lower().endswith(".pdf") else "csv"
+def _source_format(filename: str) -> Literal["csv", "pdf", "xlsx"]:
+    lower = filename.lower()
+    if lower.endswith(".pdf"):
+        return "pdf"
+    return "xlsx" if lower.endswith(".xlsx") else "csv"
 
 
 def _file_response(
@@ -277,6 +283,10 @@ def _file_response(
     if fmt == "pdf":
         content = dataframe_to_pdf(df, title=f"{Path(filename).name} - cleaned")
         media_type = "application/pdf"
+    elif fmt == "xlsx":
+        # Cells are written as typed values, so text like "=SUM(A1)" stays text: no escaping needed.
+        content = dataframe_to_xlsx(df, title=f"{Path(filename).name} - cleaned")
+        media_type = _XLSX_MEDIA_TYPE
     else:
         export_df = escape_spreadsheet_formulas(df) if escape_formulas else df
         content = export_df.to_csv(index=False).encode("utf-8")

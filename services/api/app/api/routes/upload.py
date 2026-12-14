@@ -7,13 +7,14 @@ from app.core.config import Settings
 from app.schemas.upload import (
     ExcelSheetListResponse,
     GoogleSheetImportRequest,
+    PdfTableListResponse,
     PdfUploadResponse,
     UploadPreviewResponse,
 )
 from app.services.csv_processor import process_uploaded_csv
 from app.services.excel_processor import list_uploaded_excel_sheets, process_uploaded_excel
 from app.services.gsheet_importer import import_google_sheet
-from app.services.pdf_processor import process_uploaded_pdf
+from app.services.pdf_processor import list_uploaded_pdf_tables, process_uploaded_pdf
 
 router = APIRouter(prefix="/api", tags=["upload"])
 # Every route that stores a new dataset counts toward the visitor's upload limit.
@@ -70,13 +71,32 @@ async def import_from_google_sheet(
     return await import_google_sheet(body.url, settings)
 
 
+@router.post(
+    "/upload/pdf/tables",
+    dependencies=[Depends(sheet_listing_rate_limit)],
+    response_model=PdfTableListResponse,
+)
+async def list_pdf_tables(
+    file: UploadFile = File(..., description="PDF to list tables from"),
+    settings: Settings = Depends(upload_settings),
+) -> PdfTableListResponse:
+    """List the tables in a PDF so the user can pick one. Nothing is stored."""
+    try:
+        return await list_uploaded_pdf_tables(upload_file=file, settings=settings)
+    finally:
+        await file.close()
+
+
 @router.post("/upload/pdf", dependencies=_limited, response_model=PdfUploadResponse)
 async def upload_pdf(
     file: UploadFile = File(..., description="PDF file to extract text and tables from"),
+    table: int | None = Form(
+        default=None, ge=0, description="Table to analyze, from /api/upload/pdf/tables (largest if omitted)"
+    ),
     settings: Settings = Depends(upload_settings),
 ) -> PdfUploadResponse:
-    """Validate a PDF, detect scanned docs, extract text/tables, and register table sessions."""
+    """Validate a PDF, detect scanned docs, extract text/tables, and register one table as a dataset."""
     try:
-        return await process_uploaded_pdf(upload_file=file, settings=settings)
+        return await process_uploaded_pdf(upload_file=file, settings=settings, table_index=table)
     finally:
         await file.close()

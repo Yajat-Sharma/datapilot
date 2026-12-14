@@ -1,5 +1,6 @@
 import { Clock, Trash2 } from "lucide-react";
 import { formatBytes, splitFilename } from "@/lib/api";
+import { recentAnalysisPart } from "@/lib/recentAnalyses";
 import type { RecentAnalysisRecord } from "@/types/upload";
 import { FileTypeIcon } from "@/components/FileTypeIcon";
 
@@ -58,6 +59,7 @@ export function RecentAnalysesSection({
         <ul className="mt-4 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((item) => {
             const { stem, ext } = splitFilename(item.filename);
+            const part = recentAnalysisPart(item);
             const isActive = activeFilename === item.filename;
             const timeLabel = new Date(item.uploaded_at).toLocaleTimeString([], {
               hour: "2-digit",
@@ -82,6 +84,11 @@ export function RecentAnalysesSection({
                         <span>{stem}</span>
                         {ext}
                       </span>
+                      {part && (
+                        <p className="mt-0.5 truncate text-xs font-medium text-[var(--ink-primary)]" title={part}>
+                          {item.sheet_name ? `Sheet: ${part}` : part}
+                        </p>
+                      )}
                       <p className="mt-0.5 text-xs tabular-nums text-[var(--ink-secondary)]">
                         {item.row_count.toLocaleString()} rows · {item.column_count} cols ·{" "}
                         {formatBytes(item.file_size_bytes)}
