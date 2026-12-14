@@ -124,3 +124,28 @@ def test_unknown_dataset_returns_404() -> None:
     resp = client.get("/api/datasets/does-not-exist/profile")
     assert resp.status_code == 404
     assert "not found" in resp.json()["detail"].lower()
+
+
+def test_rows_endpoint_pages_through_the_cleaned_file() -> None:
+    get_dataset_store().clear()
+    dataset_id = _upload_sample_csv()
+
+    first = client.get(f"/api/datasets/{dataset_id}/rows", params={"limit": 2})
+    assert first.status_code == 200
+    body = first.json()
+    # The one-click clean removes the repeated row: 5 rows become 4.
+    assert body["total_rows"] == 4
+    assert body["offset"] == 0
+    assert len(body["rows"]) == 2
+    assert body["columns"] == ["id", "department", "salary", "active"]
+    assert body["rows"][0]["department"] == "Engineering"
+
+    rest = client.get(f"/api/datasets/{dataset_id}/rows", params={"offset": 2, "limit": 50}).json()
+    assert rest["offset"] == 2
+    assert len(rest["rows"]) == 2
+
+    current = client.get(f"/api/datasets/{dataset_id}/rows", params={"which": "current"}).json()
+    assert current["total_rows"] == 5
+
+    assert client.get(f"/api/datasets/{dataset_id}/rows", params={"limit": 500}).status_code == 422
+    assert client.get("/api/datasets/does-not-exist/rows").status_code == 404

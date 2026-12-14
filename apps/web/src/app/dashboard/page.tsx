@@ -4,11 +4,14 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { AlertCircle, ArrowLeft, FileSpreadsheet } from "lucide-react";
+import { AlertCircle, ArrowLeft } from "lucide-react";
 import { Navbar, type ApiHealthState } from "@/components/Navbar";
 import { ApiError, fetchDatasetEda, fetchHealth, splitFilename, type EdaSource } from "@/lib/api";
 import { getLatestDatasetId } from "@/lib/recentAnalyses";
 import type { EdaReportResponse } from "@/types/eda";
+import { FileTypeIcon } from "@/components/FileTypeIcon";
+import { SiteFooter } from "@/components/SiteFooter";
+import { DashboardPdfButton } from "@/components/dashboard/DashboardPdfButton";
 
 const VisualDashboardView = dynamic(
   () =>
@@ -117,7 +120,7 @@ function DashboardWorkspace() {
                   ? `/workspace?datasetId=${encodeURIComponent(resolvedDatasetId)}`
                   : "/"
               }
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0071e3] hover:underline"
+              className="print-hidden inline-flex items-center gap-1.5 text-xs font-medium text-[#0071e3] hover:underline"
             >
               <ArrowLeft className="size-3.5" aria-hidden="true" />
               <span>Back to Actions</span>
@@ -135,15 +138,19 @@ function DashboardWorkspace() {
           </div>
 
           {edaReport && filenameParts && (
-            <div className="flex items-center gap-2.5 rounded-2xl border border-black/8 bg-white px-4 py-2 shadow-2xs">
-              <FileSpreadsheet className="size-4 text-[#0071e3]" aria-hidden="true" />
-              <span className="filename max-w-xs text-sm font-medium text-[#1d1d1f]">
-                <span>{filenameParts.stem}</span>
-                {filenameParts.ext}
-              </span>
-              <span className="rounded-full bg-[#f0f7ff] px-2.5 py-0.5 text-xs font-medium text-[#0071e3]">
-                {sourceTag}
-              </span>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex items-center gap-2.5 rounded-2xl border border-black/8 bg-white px-4 py-2 shadow-2xs">
+                <FileTypeIcon name={`${filenameParts.stem}${filenameParts.ext}`} className="size-5 shrink-0" />
+                <span className="filename max-w-xs text-sm font-medium text-[#1d1d1f]">
+                  <span>{filenameParts.stem}</span>
+                  {filenameParts.ext}
+                </span>
+                <span className="rounded-full bg-[#f0f7ff] px-2.5 py-0.5 text-xs font-medium text-[#0071e3]">
+                  {sourceTag}
+                </span>
+              </div>
+
+              <DashboardPdfButton filename={`${filenameParts.stem}${filenameParts.ext}`} />
             </div>
           )}
         </div>
@@ -196,6 +203,7 @@ function DashboardWorkspace() {
           </div>
         )}
       </main>
+      <SiteFooter />
     </div>
   );
 }

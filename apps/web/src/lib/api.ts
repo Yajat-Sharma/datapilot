@@ -11,6 +11,7 @@ import type {
   CleaningRecipeResponse,
   CleaningResponse,
   DatasetProfileReport,
+  DatasetRowsResponse,
   DatasetStateResponse,
 } from "@/types/quality";
 import type {
@@ -63,17 +64,45 @@ async function parseApiResponse<T>(response: Response, fallbackMessage: string):
   return payload as T;
 }
 
-async function safeFetch(input: string, init?: RequestInit): Promise<Response> {
-  try {
-    return await fetch(input, init);
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") {
-      throw error;
-    }
-    throw new ApiError(
-      `Could not reach the DataPilot API at ${API_BASE_URL}. Make sure the FastAPI server is running.`,
-      0
+/** Waits `ms`, or rejects straight away if the request is cancelled meanwhile. */
+function wait(ms: number, signal?: AbortSignal | null): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new DOMException("Aborted", "AbortError"));
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        reject(new DOMException("Aborted", "AbortError"));
+      },
+      { once: true }
     );
+  });
+}
+
+/**
+ * The hosted API sleeps when idle and takes up to a minute to wake. While it wakes, requests
+ * fail at the network level, so try again a few times before giving up.
+ */
+const NETWORK_RETRY_DELAYS_MS = [3000, 8000, 15000];
+
+async function safeFetch(input: string, init?: RequestInit): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fetch(input, init);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        throw error;
+      }
+      const delay = NETWORK_RETRY_DELAYS_MS[attempt];
+      if (delay === undefined) {
+        throw new ApiError(
+          "DataPilot's server isn't responding right now. Check your connection and try again in a minute.",
+          0
+        );
+      }
+      await wait(delay, init?.signal);
+    }
   }
 }
 
@@ -186,6 +215,22 @@ export function getExportCsvUrl(
 export function getAutoCleanExportUrl(datasetId: string, format: ExportFormat = "csv"): string {
   const query = format !== "csv" ? `?format=${format}` : "";
   return `${API_BASE_URL}/api/datasets/${encodeURIComponent(datasetId)}/auto-clean/export${query}`;
+}
+
+/** A page of rows from the cleaned file ("auto_clean") or the file after your own edits ("current"). */
+export async function fetchDatasetRows(
+  datasetId: string,
+  which: "auto_clean" | "current",
+  offset = 0,
+  limit = 50,
+  signal?: AbortSignal
+): Promise<DatasetRowsResponse> {
+  const query = new URLSearchParams({ which, offset: String(offset), limit: String(limit) });
+  const response = await authedFetch(
+    `${API_BASE_URL}/api/datasets/${encodeURIComponent(datasetId)}/rows?${query}`,
+    { method: "GET", signal, headers: { Accept: "application/json" } }
+  );
+  return parseApiResponse<DatasetRowsResponse>(response, "Could not load the preview");
 }
 
 export async function fetchAutoClean(

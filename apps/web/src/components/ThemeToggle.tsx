@@ -56,7 +56,14 @@ export function ThemeToggle({ variant = "switch" }: ThemeToggleProps = {}) {
       // Still apply to the current page even if storage is blocked.
     }
 
+    // Chrome keeps an element's old colour when a transition runs over a light-dark() value
+    // that flips with the theme, so pause page transitions for the frame the theme changes.
+    const root = document.documentElement;
+    root.classList.add("theme-switching");
     syncMeta(nextStored);
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => root.classList.remove("theme-switching"))
+    );
   };
 
   if (variant === "menu") {

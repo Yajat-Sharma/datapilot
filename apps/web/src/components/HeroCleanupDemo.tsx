@@ -127,6 +127,7 @@ export function HeroCleanupDemo() {
   return (
     <figure
       ref={figureRef}
+      data-launch-target
       className="hero-stage relative isolate flex h-full flex-col overflow-hidden rounded-[2rem] border border-[var(--border-hairline)] px-5 pb-6 pt-10 sm:px-10"
     >
       <div aria-hidden="true" className="hero-demo-paper pointer-events-none absolute inset-0 -z-10" />

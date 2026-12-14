@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { CheckCircle2, ChevronDown } from "lucide-react";
 import { DownloadButton } from "@/components/ui/DownloadButton";
+import { CleanedFilePreview } from "@/components/quality/CleanedFilePreview";
 import type { CleaningDiffSummary } from "@/types/quality";
 import type { CellValue } from "@/types/upload";
 
@@ -42,6 +43,8 @@ interface CleanedFileCardProps {
   emptyMessage?: string;
   tone?: "primary" | "secondary";
   headingId: string;
+  /** When given, a "Preview cleaned file" button opens the whole file in a window. */
+  preview?: { datasetId: string; which: "auto_clean" | "current"; fileLabel: string };
 }
 
 export function CleanedFileCard({
@@ -57,6 +60,7 @@ export function CleanedFileCard({
   emptyMessage = "Your file was already clean. Nothing needed fixing.",
   tone = "primary",
   headingId,
+  preview,
 }: CleanedFileCardProps) {
   const [showPreview, setShowPreview] = useState(false);
   const parts = changes ?? (diff ? summarizeChanges(diff) : []);
@@ -79,9 +83,19 @@ export function CleanedFileCard({
             <p className="mt-1 text-sm text-[#6e6e73]">{subtitle}</p>
           </div>
         </div>
-        <DownloadButton href={downloadHref} download variant={tone}>
-          {downloadLabel}
-        </DownloadButton>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {preview && (
+            <CleanedFilePreview
+              datasetId={preview.datasetId}
+              which={preview.which}
+              fileLabel={preview.fileLabel}
+              fixes={fixes}
+            />
+          )}
+          <DownloadButton href={downloadHref} download variant={tone}>
+            {downloadLabel}
+          </DownloadButton>
+        </div>
       </div>
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#f5f5f7] px-4 py-3">
@@ -89,7 +103,7 @@ export function CleanedFileCard({
           <span className="font-semibold">What changed: </span>
           {parts.length > 0 ? parts.join(" · ") : emptyMessage}
         </p>
-        {rows.length > 0 && (
+        {!preview && rows.length > 0 && (
           <button
             type="button"
             aria-expanded={showPreview}
@@ -106,7 +120,7 @@ export function CleanedFileCard({
         )}
       </div>
 
-      {showPreview && (
+      {!preview && showPreview && (
         <div id={previewId} className="mt-4 space-y-3">
           {fixes.length > 0 && (
             <ul className="list-disc space-y-1 pl-5 text-xs text-[#6e6e73]">

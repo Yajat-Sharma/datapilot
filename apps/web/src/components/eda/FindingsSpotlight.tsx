@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
+  ArrowLeft,
+  ArrowRight,
   AlertTriangle,
   ArrowDown,
   Check,
   ChartColumn,
-  ChevronLeft,
-  ChevronRight,
   CircleAlert,
   Crown,
   Hash,
@@ -626,17 +626,28 @@ export function FindingsSpotlight({ findings, ...data }: FindingsSpotlightProps)
                   type="button"
                   onClick={() => goTo(safeIndex - 1)}
                   aria-label="Previous finding"
-                  className="inline-flex size-8 items-center justify-center rounded-full border border-black/10 text-[#1d1d1f] transition hover:bg-[#f5f5f7]"
+                  className="next-step-back"
                 >
-                  <ChevronLeft className="size-4" aria-hidden="true" />
+                  <ArrowLeft className="size-4" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
                   onClick={() => goTo(safeIndex + 1)}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#1d1d1f] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-black"
+                  className="next-step-go"
                 >
-                  {safeIndex === total - 1 ? "Back to first" : "Next finding"}
-                  <ChevronRight className="size-3.5" aria-hidden="true" />
+                  {/* Same look as the floating "Next step" pill at the bottom of the page. */}
+                  <span>
+                    {safeIndex === total - 1 ? (
+                      <>
+                        <span className="next-step-kicker">Back to</span> first
+                      </>
+                    ) : (
+                      <>
+                        <span className="next-step-kicker">Next</span> finding
+                      </>
+                    )}
+                  </span>
+                  <ArrowRight className="size-3.5" aria-hidden="true" />
                 </button>
               </>
             )}

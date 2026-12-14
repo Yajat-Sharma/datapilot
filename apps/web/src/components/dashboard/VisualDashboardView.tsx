@@ -441,7 +441,7 @@ export function VisualDashboardView({ report, source }: VisualDashboardViewProps
                         formatter={(value) => [`${value} rows`, numberCol]}
                         contentStyle={{ borderRadius: 12, fontSize: 12, border: "1px solid rgba(0,0,0,0.08)" }}
                       />
-                      <Bar dataKey="count" name="Rows" fill={ACCENT} radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="count" name="Rows" fill={ACCENT} radius={[4, 4, 0, 0]} isAnimationActive={false} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -527,7 +527,7 @@ export function VisualDashboardView({ report, source }: VisualDashboardViewProps
 
         <Link
           href={insightsHref}
-          className={`group flex flex-col justify-between rounded-3xl bg-[#1d1d1f] p-6 text-white shadow-[var(--shadow-card)] transition hover:bg-black ${
+          className={`print-hidden group flex flex-col justify-between rounded-3xl bg-[#1d1d1f] p-6 text-white shadow-[var(--shadow-card)] transition hover:bg-black ${
             strongLinks.length > 0 ? "" : "lg:col-span-3"
           }`}
         >
@@ -542,12 +542,14 @@ export function VisualDashboardView({ report, source }: VisualDashboardViewProps
         </Link>
       </div>
 
-      <DashboardReview
-        datasetId={overview.dataset_id}
-        source={source}
-        metric={canCompare ? numberCol : null}
-        groupBy={canCompare ? groupCol : null}
-      />
+      <div className="print-hidden">
+        <DashboardReview
+          datasetId={overview.dataset_id}
+          source={source}
+          metric={canCompare ? numberCol : null}
+          groupBy={canCompare ? groupCol : null}
+        />
+      </div>
     </div>
   );
 }

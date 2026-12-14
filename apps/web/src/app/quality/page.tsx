@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { AlertCircle, ArrowLeft, FileSpreadsheet } from "lucide-react";
+import { AlertCircle, ArrowLeft } from "lucide-react";
+import { FileTypeIcon } from "@/components/FileTypeIcon";
 import { Navbar, type ApiHealthState } from "@/components/Navbar";
 import { BeforeAfterComparison } from "@/components/quality/BeforeAfterComparison";
 import { CleaningWorkbench } from "@/components/quality/CleaningWorkbench";
@@ -30,6 +31,7 @@ import type {
   CleaningResponse,
   DatasetStateResponse,
 } from "@/types/quality";
+import { SiteFooter } from "@/components/SiteFooter";
 
 function QualityWorkspace() {
   const searchParams = useSearchParams();
@@ -254,7 +256,7 @@ function QualityWorkspace() {
           {datasetState && filenameParts && (
             <div className="flex flex-wrap items-center gap-2.5">
               <div className="flex items-center gap-2.5 rounded-2xl border border-black/8 bg-white px-4 py-2 shadow-2xs">
-                <FileSpreadsheet className="size-4 text-[#0071e3]" aria-hidden="true" />
+                <FileTypeIcon name={`${filenameParts.stem}${filenameParts.ext}`} className="size-5 shrink-0" />
                 <span className="filename max-w-xs text-sm font-medium text-[#1d1d1f]">
                   <span>{filenameParts.stem}</span>
                   {filenameParts.ext}
@@ -333,6 +335,11 @@ function QualityWorkspace() {
                   fixes={autoClean.fixes}
                   columns={autoClean.after_columns}
                   rows={autoClean.after_preview_rows}
+                  preview={{
+                    datasetId: datasetState.dataset_id,
+                    which: "auto_clean",
+                    fileLabel: `${splitFilename(datasetState.filename).stem}_cleaned.${fileFormat}`,
+                  }}
                 />
                 <HealthScoreCard
                   scoreBefore={autoClean.quality_score_before}
@@ -393,11 +400,17 @@ function QualityWorkspace() {
                 fixes={[]}
                 columns={datasetState.columns}
                 rows={datasetState.preview_rows}
+                preview={{
+                  datasetId: datasetState.dataset_id,
+                  which: "current",
+                  fileLabel: `${splitFilename(datasetState.filename).stem}_custom.${fileFormat}`,
+                }}
               />
             )}
           </div>
         )}
       </main>
+      <SiteFooter />
     </div>
   );
 }
