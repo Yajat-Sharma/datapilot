@@ -25,19 +25,32 @@ Drop a CSV, an Excel workbook or a PDF with tables, or paste a Google Sheets lin
 
 | | |
 |---|---|
-| **Find the problems** | Missing values, duplicate rows, outliers, stray spaces and `Pro Plan` vs `pro plan` style mix-ups, with a quality score out of 100. |
-| **Fix them safely** | One-click fixes you can preview first. Every change can be undone, and your original file is never touched. |
+| **Find the problems** | Missing values, duplicate and near-duplicate rows, outliers, stray spaces, mixed date formats and `Pro Plan` vs `pro plan` style mix-ups, with a quality score out of 100. |
+| **Fix them safely** | Preview each fix, or use **Apply all safe fixes** to do the clear-cut ones in one step. Every change can be undone, and your original file is never touched. |
+| **See exactly what changed** | Sort and search the cleaned file, show only the changed rows, and see the before and after for each changed cell. |
 | **Check nothing got distorted** | Before you apply a fix, see how it shifts the mean, median and spread, so cleaning doesn't quietly change your results. |
 | **Understand your data** | Plain-English findings, correlations, distributions and a visual dashboard. |
-| **Reuse your work** | Export the cleaned CSV, a Python (pandas) script that repeats your steps, or reusable data-quality rules for next month's file. |
+| **Take it with you** | Download the cleaned file as CSV or Excel. If you uploaded a PDF, you can get a PDF back too. |
+| **Reuse your work** | Export a Python (pandas) script that repeats your steps, or save reusable data-quality rules and a monthly check for next month's file. |
 
 No account, no setup. Uploads are kept in memory for a limited time and can be deleted with one click.
 
+### Handles real-world files
+
+- **CSVs** separated by commas, semicolons, tabs or pipes.
+- **Workbooks and PDFs with several tables:** pick the sheet or table you want. A PDF table that runs over several pages counts as one.
+- **Total rows** such as "Grand Total" in Excel and PDF tables are left out, so they don't skew your numbers, and you're told how many were dropped.
+- **Formatted numbers** like `$1,200.00`, `1.234,56`, `42.5%` and `(450.00)` are read as numbers.
+- **Dates** in mixed formats can be standardized to `YYYY-MM-DD`. Dates that could be read two ways are left for you to decide.
+- **Similar spellings** of the same value can be merged, and near-duplicate rows are flagged for you to review, never removed for you.
+- **Blank emails, phone numbers, IDs and names** are flagged, not filled with someone else's details.
+- **PDF downloads** print ₹, Cyrillic, Arabic, Chinese and Japanese text. Korean isn't supported in PDFs yet; use CSV or Excel for it.
+
 ## How it works
 
-1. **Upload** a CSV, an Excel workbook (.xlsx: pick the sheet, title rows above the table are skipped) or a PDF with tables: up to 10 MB free, or 25 MB with Pro ($7/month). Or paste a Google Sheets link shared as "Anyone with the link". No file handy? Use **Try a sample file**.
+1. **Upload** a CSV, an Excel workbook (.xlsx: pick the sheet, title rows above the table are skipped) or a PDF with tables (pick the table): up to 10 MB free, or 25 MB with Pro ($7/month). Or paste a Google Sheets link shared as "Anyone with the link".
 2. **Choose** what you want: clean the data, explore it, or open the dashboard.
-3. **Preview** each fix and apply the ones you want.
+3. **Preview** each fix and apply the ones you want, or apply all the safe ones at once.
 4. **Export** the clean file, a report or a reusable recipe.
 
 ## Screenshots
@@ -128,12 +141,13 @@ npm test
 
 ```text
 apps/web/              Next.js frontend
-  src/app/             Pages: home, workspace, quality, checks, eda, dashboard
+  src/app/             Pages: home, workspace, quality, checks, monthly, eda, dashboard, pricing, account
   src/components/      UI components
   src/lib/             API client and browser storage helpers
 services/api/          FastAPI backend
   app/api/routes/      HTTP endpoints
-  app/services/        Profiling, cleaning, EDA, recipes, data contracts
+  app/services/        Importing, profiling, cleaning, EDA, exports, recipes, data contracts
+  app/assets/fonts/    Fonts embedded in exported PDFs, with their licences
   tests/               pytest suite
 docs/screenshots/      Images used in this README
 ```
