@@ -7,7 +7,7 @@ import pdfplumber
 import pypdfium2
 
 from app.services.pdf_font import prepare_line, shape_arabic, table_fonts
-from app.services.table_pdf import dataframe_to_pdf
+from app.services.table_pdf import MARGIN, PAGE_W, dataframe_to_pdf
 
 
 def _text(pdf_bytes: bytes) -> str:
@@ -94,3 +94,32 @@ def test_only_used_glyphs_are_embedded() -> None:
     pdf = dataframe_to_pdf(pd.DataFrame({"name": ["Москва", "東京"]}), "t")
     # Both fonts together are over 4 MB; a small table must not carry them whole.
     assert len(pdf) < 100_000 < fallback_bytes
+
+
+def _rule_right_edges(pdf_bytes: bytes) -> list[float]:
+    with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
+        return [line["x1"] for page in pdf.pages for line in page.lines]
+
+
+def test_narrow_tables_fill_the_page_width() -> None:
+    df = pd.DataFrame({"Code": ["A1", "B2"], "Qty": [3, 1], "Price": [9.5, 4.25]})
+    pdf_bytes = dataframe_to_pdf(df, "narrow")
+
+    right_margin = PAGE_W - MARGIN
+    edges = _rule_right_edges(pdf_bytes)
+    assert edges and all(abs(edge - right_margin) < 0.5 for edge in edges)
+    with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
+        price_x = next(w["x0"] for w in pdf.pages[0].extract_words() if w["text"] == "Price")
+    assert price_x > PAGE_W / 2  # the columns spread out too, not just the ruled line
+
+
+def test_long_text_gets_the_spare_width_before_short_columns() -> None:
+    note = "The pallet was moved to the backup site and labelled again by hand before loading"
+    df = pd.DataFrame({"id": [1], "note": [note]})
+    assert note in _text(dataframe_to_pdf(df, "notes"))  # fits on one line, so it is not wrapped
+
+
+def test_every_column_group_of_a_wide_table_stays_inside_the_margins() -> None:
+    df = pd.DataFrame({f"column_number_{i}": [f"value {i} " * 4] for i in range(14)})
+    edges = _rule_right_edges(dataframe_to_pdf(df, "wide"))
+    assert edges and all(abs(edge - (PAGE_W - MARGIN)) < 0.5 for edge in edges)

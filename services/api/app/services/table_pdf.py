@@ -4,7 +4,8 @@ Used when the upload was a PDF, so the cleaned file goes back in the same format
 landscape in a bundled monospaced Unicode font (see ``pdf_font``), so ₹, Cyrillic, Arabic and,
 when the CJK fallback font is bundled, Chinese/Japanese/Korean print as themselves. Long cells
 wrap onto more lines instead of being cut. Tables too wide for one page continue on later pages
-in column groups, each repeating the first column so rows stay identifiable.
+in column groups, each repeating the first column so rows stay identifiable. Every group is
+stretched to the full page width.
 """
 
 import hashlib
@@ -23,7 +24,7 @@ FONT_SIZE = 7.0
 TITLE_SIZE = FONT_SIZE + 2
 LINE_H = FONT_SIZE * 1.4
 CHAR_W = FONT_SIZE * 0.602  # advance of one character of the monospaced font
-MAX_CELL_CHARS = 28  # a column is at most this wide; longer text wraps onto more lines
+MAX_CELL_CHARS = 28  # widest a column counts as when choosing which columns share a page
 MIN_CELL_CHARS = 4
 GAP = 2  # character widths between columns
 WIDTH_SAMPLE_ROWS = 2000
@@ -143,6 +144,27 @@ def _column_groups(widths: list[float], max_width: float) -> list[list[int]]:
     return groups
 
 
+def _fill_width(widths: list[float], natural: list[float], max_width: float) -> list[float]:
+    """Widen one group's columns to span the page.
+
+    Columns whose text would wrap get the spare width first, shared evenly and only up to what
+    their text needs. What is left is spread in proportion to the column widths.
+    """
+    out = list(widths)
+    spare = max_width - sum(out) - GAP * CHAR_W * (len(out) - 1)
+    wrapped = sorted((i for i in range(len(out)) if natural[i] > out[i]), key=lambda i: natural[i] - out[i])
+    for done, i in enumerate(wrapped):
+        if spare <= 0:
+            break
+        extra = min(natural[i] - out[i], spare / (len(wrapped) - done))
+        out[i] += extra
+        spare -= extra
+    if spare > 0:
+        scale = 1 + spare / sum(out)
+        out = [w * scale for w in out]
+    return out
+
+
 @dataclass
 class _Line:
     """One printed line: (x, text) pieces, its style, and whether a row ends under it."""
@@ -183,9 +205,10 @@ def dataframe_to_pdf(df: pd.DataFrame, title: str) -> bytes:
     rows = [[_cell_text(v) for v in row] for row in df.itertuples(index=False, name=None)]
 
     min_w, max_w = MIN_CELL_CHARS * CHAR_W, MAX_CELL_CHARS * CHAR_W
-    widths = []
+    natural, widths = [], []
     for i, header in enumerate(headers):
         longest = max([typesetter.width(header), *(typesetter.width(r[i]) for r in rows[:WIDTH_SAMPLE_ROWS])])
+        natural.append(longest)
         widths.append(max(min_w, min(max_w, longest)))
 
     usable_w = PAGE_W - 2 * MARGIN
@@ -196,15 +219,16 @@ def dataframe_to_pdf(df: pd.DataFrame, title: str) -> bytes:
 
     pages: list[list[_Line]] = []
     for g_index, cols in enumerate(groups):
+        fitted = _fill_width([widths[c] for c in cols], [natural[c] for c in cols], usable_w) if cols else []
         xs, x = [], MARGIN
-        for c in cols:
+        for width in fitted:
             xs.append(x)
-            x += widths[c] + GAP * CHAR_W
+            x += width + GAP * CHAR_W
         part = f"  (columns {g_index + 1} of {len(groups)})" if len(groups) > 1 else ""
         title_line = _Line([(MARGIN, f"{title}{part}")], size=TITLE_SIZE, bold=True)
         right = x - GAP * CHAR_W
-        header = _row_lines([_wrap(headers[c], widths[c], typesetter) for c in cols], xs, right, bold=True)
-        blocks = [_row_lines([_wrap(r[c], widths[c], typesetter) for c in cols], xs, right) for r in rows]
+        header = _row_lines([_wrap(headers[c], w, typesetter) for c, w in zip(cols, fitted)], xs, right, bold=True)
+        blocks = [_row_lines([_wrap(r[c], w, typesetter) for c, w in zip(cols, fitted)], xs, right) for r in rows]
         capacity = max(body_capacity - len(header), 1)
         for chunk in _paginate(blocks, capacity) if blocks else [[]]:
             pages.append([title_line, _Line([]), *header, *chunk])
