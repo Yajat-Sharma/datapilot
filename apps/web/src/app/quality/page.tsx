@@ -8,7 +8,8 @@ import { FileTypeIcon } from "@/components/FileTypeIcon";
 import { Navbar, type ApiHealthState } from "@/components/Navbar";
 import { ApplySafeFixesCard } from "@/components/quality/ApplySafeFixesCard";
 import { BeforeAfterComparison } from "@/components/quality/BeforeAfterComparison";
-import { CleaningWorkbench } from "@/components/quality/CleaningWorkbench";
+import { CleaningWorkbench, describeOperation } from "@/components/quality/CleaningWorkbench";
+import { PipelineView } from "@/components/quality/PipelineView";
 import { CleanedFileCard } from "@/components/quality/CleanedFileCard";
 import { HealthScoreCard } from "@/components/quality/HealthScoreCard";
 import { ReproducibleRecipesCard } from "@/components/quality/ReproducibleRecipesCard";
@@ -402,6 +403,13 @@ function QualityWorkspace() {
                 </div>
               </div>
             )}
+
+            <PipelineView
+              history={datasetState.history}
+              queuedOperations={queuedOperations}
+              describeOperation={describeOperation}
+              isBusy={isBusy}
+            />
 
             <CleaningWorkbench
               columns={datasetState.profile.columns}

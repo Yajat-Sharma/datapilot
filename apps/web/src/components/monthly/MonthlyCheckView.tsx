@@ -12,6 +12,7 @@ import {
   Notice,
 } from "@/components/account/ui";
 import { MonthlyReport } from "@/components/monthly/MonthlyReport";
+import { RunGrid, RunGridLegend } from "@/components/monthly/RunGrid";
 import { StatusBadge, formatShortDate } from "@/components/monthly/status";
 import {
   importGoogleSheet,
@@ -290,6 +291,10 @@ export function MonthlyCheckView() {
               <h2 id="history-heading" className="text-lg font-semibold">
                 Past checks
               </h2>
+              <div className="mt-3 flex flex-col gap-2">
+                <RunGrid history={check.history} />
+                <RunGridLegend />
+              </div>
               <ul className="mt-4 divide-y divide-[var(--border-hairline)]">
                 {check.history.map((entry) => (
                   <li key={entry.ran_at} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:gap-4">

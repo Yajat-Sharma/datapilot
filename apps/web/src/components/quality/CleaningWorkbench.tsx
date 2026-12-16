@@ -87,7 +87,7 @@ export function mergeOperationForCluster(column: string, cluster: TextCluster, k
   return { operation_type: "merge_text_values", columns: [column], value_map: valueMap };
 }
 
-function describeOperation(op: CleaningOperation): string {
+export function describeOperation(op: CleaningOperation): string {
   switch (op.operation_type) {
     case "remove_duplicates":
       return "Remove duplicate rows (keep first)";

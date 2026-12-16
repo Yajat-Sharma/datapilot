@@ -101,6 +101,27 @@ describe("Navbar", () => {
     }
   });
 
+  it("does not pin the floating next step open on laptops, where the top steps stay in view", () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    const doc = document.documentElement;
+    Object.defineProperty(doc, "scrollHeight", { configurable: true, value: 3000 });
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 800 });
+    Object.defineProperty(window, "scrollY", { configurable: true, writable: true, value: 0 });
+    try {
+      render(<Navbar apiHealth="online" maxUploadMb={25} activeDatasetId="ds-1" />);
+      expect(document.querySelector(".next-step-bar")).toHaveAttribute("data-visible", "false");
+    } finally {
+      window.matchMedia = originalMatchMedia;
+      delete (doc as { scrollHeight?: number }).scrollHeight;
+    }
+  });
+
   it("offers a new file once the last step is reached", () => {
     nav.pathname = "/dashboard";
     render(<Navbar apiHealth="online" maxUploadMb={25} activeDatasetId="ds-1" />);

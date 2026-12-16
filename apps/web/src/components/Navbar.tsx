@@ -63,7 +63,8 @@ export function Navbar({
   const currentStep = steps.findIndex((step) => step.match(pathname));
   const previous = currentStep > 0 ? steps[currentStep - 1] : null;
   const next = currentStep >= 0 && currentStep < steps.length - 1 ? steps[currentStep + 1] : null;
-  // The bottom bar only makes sense once there is a file to move through the steps with.
+  // The bottom bar only makes sense once there is a file to move through the steps with. It is for
+  // phones only: globals.css hides it on wider screens, where the steps at the top stay in view.
   const showStepBar = variant !== "minimal" && Boolean(activeDatasetId) && currentStep >= 0;
   // ...and it only slides in once someone is close to the end of the page (or the page is short).
   const [nearEnd, setNearEnd] = useState(false);
@@ -79,18 +80,6 @@ export function Navbar({
     const timer = window.setTimeout(() => setSlowCheck(true), 2500);
     return () => window.clearTimeout(timer);
   }, [apiHealth]);
-  // On wider screens it has room in the corner, so it stays in view the whole time.
-  const [isWide, setIsWide] = useState(false);
-  const stepBarVisible = nearEnd || isWide;
-
-  useEffect(() => {
-    if (typeof window.matchMedia !== "function") return;
-    const query = window.matchMedia("(width >= 48rem)");
-    const sync = () => setIsWide(query.matches);
-    sync();
-    query.addEventListener("change", sync);
-    return () => query.removeEventListener("change", sync);
-  }, []);
 
   useEffect(() => {
     if (!showStepBar) return;
@@ -308,8 +297,8 @@ export function Navbar({
         <nav
           className="next-step-bar"
           aria-label="Next step"
-          data-visible={stepBarVisible ? "true" : "false"}
-          inert={!stepBarVisible}
+          data-visible={nearEnd ? "true" : "false"}
+          inert={!nearEnd}
         >
           {previous ? (
             <Link href={previous.href} className="next-step-back" aria-label={`Back to ${previous.label}`}>

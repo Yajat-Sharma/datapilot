@@ -1,6 +1,8 @@
 "use client";
 
-import { AlertCircle, CheckCircle2, Circle, RotateCcw } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AlertCircle, RotateCcw } from "lucide-react";
+import { RunStateBadge, RunStateIcon, formatDuration, type RunState } from "@/components/ui/RunState";
 import { formatBytes } from "@/lib/api";
 
 export type ProcessingStepKey = "reading" | "structure" | "quality" | "preparing" | "complete";
@@ -64,6 +66,32 @@ export function ProcessingExperience({
 
   const isComplete = activeStep === "complete" && !errorMessage;
 
+  // When each stage began, so finished stages can show how long they took (like a run's timeline).
+  const [stageStarts, setStageStarts] = useState<Partial<Record<ProcessingStepKey, number>>>(() => ({
+    [activeStep]: Date.now(),
+  }));
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    setStageStarts((prev) => (prev[activeStep] === undefined ? { ...prev, [activeStep]: Date.now() } : prev));
+  }, [activeStep]);
+  const running = !errorMessage && activeStep !== "complete";
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(timer);
+  }, [running]);
+
+  const stepState = (idx: number): RunState =>
+    activeIdx > idx ? "success" : activeIdx === idx ? (errorMessage ? "failed" : "running") : "queued";
+  const stepDuration = (idx: number): string | null => {
+    const start = stageStarts[stepOrder[idx]];
+    if (start === undefined || activeIdx < idx) return null;
+    const end = activeIdx > idx ? stageStarts[stepOrder[idx + 1]] : now;
+    return end === undefined ? null : formatDuration(Math.max(0, end - start));
+  };
+  const firstStart = stageStarts[stepOrder[0]] ?? stageStarts[activeStep];
+  const elapsed = firstStart === undefined ? null : formatDuration(Math.max(0, now - firstStart));
+
   return (
     <section
       aria-labelledby="processing-heading"
@@ -98,37 +126,33 @@ export function ProcessingExperience({
           {sourceName}
           {typeof sourceSizeBytes === "number" ? ` (${formatBytes(sourceSizeBytes)})` : ""}
         </p>
+        {running && elapsed ? (
+          <p className="mt-1 text-xs tabular-nums text-[#6e6e73]">Running for {elapsed}</p>
+        ) : null}
       </div>
 
       <ol className="mt-8 space-y-3" aria-label="Processing stages">
         {PROCESSING_STEPS.map((step, idx) => {
-          const isDone = activeIdx > idx;
-          const isCurrent = activeIdx === idx && !errorMessage;
-          const isFailed = activeIdx === idx && Boolean(errorMessage);
+          const state = stepState(idx);
+          const isCurrent = state === "running";
+          const duration = stepDuration(idx);
 
           return (
             <li
               key={step.key}
+              aria-current={isCurrent ? "step" : undefined}
               className={`flex items-start gap-3 rounded-2xl border px-4 py-3.5 transition-colors ${
-                isFailed
+                state === "failed"
                   ? "border-rose-200 bg-rose-50/60"
                   : isCurrent
                   ? "border-[#0071e3]/30 bg-[#0071e3]/[0.04]"
-                  : isDone
+                  : state === "success"
                   ? "border-black/6 bg-[#fbfbfd]"
                   : "border-transparent bg-transparent opacity-55"
               }`}
             >
-              <span className="mt-0.5 shrink-0" aria-hidden="true">
-                {isDone ? (
-                  <CheckCircle2 className="size-4 text-emerald-600" />
-                ) : isFailed ? (
-                  <AlertCircle className="size-4 text-rose-600" />
-                ) : isCurrent ? (
-                  <span className="block size-4 rounded-full border-2 border-[#0071e3] bg-[#0071e3]/20" />
-                ) : (
-                  <Circle className="size-4 text-[#c7c7cc]" />
-                )}
+              <span className="mt-0.5 shrink-0">
+                <RunStateIcon state={state} />
               </span>
 
               <div className="min-w-0 flex-1">
@@ -136,8 +160,11 @@ export function ProcessingExperience({
                 <p className="text-xs text-[#6e6e73]">{step.detail}</p>
               </div>
 
-              <span className="shrink-0 text-[11px] font-medium text-[#6e6e73]">
-                {isDone ? "Done" : isFailed ? "Stopped" : isCurrent ? "In progress" : "Queued"}
+              <span className="flex shrink-0 flex-col items-end gap-1">
+                <RunStateBadge state={state} />
+                {duration ? (
+                  <span className="text-[11px] tabular-nums text-[#6e6e73]">{duration}</span>
+                ) : null}
               </span>
             </li>
           );

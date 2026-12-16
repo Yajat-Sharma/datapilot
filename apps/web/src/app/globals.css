@@ -408,21 +408,9 @@ body {
   background: rgba(0, 0, 0, 0.05);
 }
 
-/* Wide screens: the next step waits in the bottom-right corner the whole time. */
+/* Tablets, laptops and desktops: no floating next step; the steps in the sticky header do that job. */
 .next-step-bar {
-  position: fixed;
-  inset-inline-end: 1.5rem;
-  inset-block-end: 1.5rem;
-  z-index: 40;
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 0.25rem;
-  border-radius: 9999px;
-  border: 1px solid var(--border-hairline);
-  background: var(--header-bg);
-  backdrop-filter: saturate(180%) blur(20px);
-  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.35);
+  display: none;
 }
 
 /* Phones: a small next-step pill floats up near the end of the page. */

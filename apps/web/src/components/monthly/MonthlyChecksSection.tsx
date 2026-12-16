@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowRight, CalendarClock, Trash2 } from "lucide-react";
 import type { SavedMonthlyCheck } from "@/types/monthly";
+import { RunGrid } from "@/components/monthly/RunGrid";
 import { StatusBadge, formatShortDate } from "@/components/monthly/status";
 
 interface MonthlyChecksSectionProps {
@@ -42,6 +43,9 @@ export function MonthlyChecksSection({ checks, onRemove }: MonthlyChecksSectionP
                       ? `Last checked ${formatShortDate(last.ran_at)}: ${last.filename}`
                       : `Saved ${formatShortDate(check.created_at)} from ${check.baseline_label}`}
                   </p>
+                  <div className="mt-3">
+                    <RunGrid history={check.history} size="sm" />
+                  </div>
                 </div>
                 <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-[var(--accent-ink)]">
                   Check this month’s file
