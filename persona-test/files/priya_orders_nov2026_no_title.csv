@@ -1,0 +1,67 @@
+Order ID,Order Date,Customer Name,Email,Phone,Ship City ,SKU,Product,Qty,Amount (INR),Discount,Order Status
+OD2611001,2026-11-02,Rohan Iyer,rohan.iyer@yahoo.in,9820012346,Pune,SKU-0101,Sunscreen SPF50,2,"1,098.00",0%,Delivered
+OD2611002,3 Nov 2026,Neha Kapoor,neha.k@gmail.com,09820012347,Bangalore,SKU-0012,Vitamin C Serum 30ml,3,"(1,947.00)",0%,RTO
+OD2611003,"Nov 4, 2026",Asha Mehta,asha.mehta@gmail.com,+91 98200 12345,Bangalore,SKU-0012,Vitamin C Serum 30ml,2,"1,298.00",,Delivered
+OD2611004,05-11-2026 14:05,Kavya Rao,kavya.rao@gmail,98200-12349,Hyderabad,SKU-0012,Vitamin C Serum 30ml,2,"1,298.00",0%,Shipped
+OD2611005,06/11/2026,Rohan Iyer,rohan.iyer@yahoo.in,9820012346,Hyderabad,SKU-0012,Vitamin C Serum 30ml,3,"1,947.00",0%,RTO
+OD2611006,2026-11-07,Asha Mehta,asha.mehta@gmail.com,+91 98200 12345,mumbai ,SKU-0007,Night Cream,1,,0%,RTO
+OD2611007,8 Nov 2026,Imran Shaikh,imran.s@outlook.com,+919820012348,N/A,SKU-0101,Sunscreen SPF50,1,₹549.00,5%,Delivered
+OD2611008,"Nov 9, 2026",Kavya Rao,kavya.rao@gmail,98200-12349,Hyderabad,SKU-0101,Sunscreen SPF50,-,(549.00),0%,RTO
+OD2611009,10-11-2026 14:10,Neha Kapoor,neha.k@gmail.com,09820012347,Bombay,NULL,Aloe Gel 100g,1,299.00,5%,Cancelled
+OD2611010,11/11/2026,Asha Mehta,asha.mehta@gmail.com,+91 98200 12345,Chennai,SKU-0220,Gift Box (Combo),3,"(7,497.00)",10%,Returned
+OD2611011,2026-11-12,Imran Shaikh,imran.s@outlook.com,+919820012348,New Delhi,SKU-0220,Gift Box (Combo),1,"Rs. 2,499.00",,RTO
+OD2611012,13 Nov 2026,Neha Kapoor,neha.k@gmail.com,09820012347,Bangalore,SKU-0101,Sunscreen SPF50,1,549.00,10%,Cancelled
+OD2611013,"Nov 14, 2026",Kavya Rao,kavya.rao@gmail,98200-12349,bangalore,SKU-0012,Vitamin C Serum 30ml,1 pcs,649.00,5%,Returned
+OD2611014,15-11-2026 14:15,Neha Kapoor,neha.k@gmail.com,09820012347,Pune,SKU-0007,Night Cream,3,"₹2,697.00",0%,Delivered
+OD2611015,16/11/2026,Rohan Iyer,rohan.iyer@yahoo.in,9820012346,Delhi,SKU-0007,Night Cream,1,899.00,10%,Returned
+OD2611016,2026-11-17,Arjun Nair,,9820012350,bangalore,SKU-0012,Vitamin C Serum 30ml,1,(649.00),5%,RTO
+OD2611017,18 Nov 2026,Arjun Nair,,9820012350,Hyderabad,SKU-0101,Sunscreen SPF50,1,549.00,5%,Returned
+OD2611018,"Nov 19, 2026",Asha Mehta,asha.mehta@gmail.com,+91 98200 12345,Chennai,SKU-0007,Night Cream,1,(899.00),15%,Returned
+OD2611019,20-11-2026 14:20,Asha Mehta,asha.mehta@gmail.com,+91 98200 12345,New Delhi,SKU-0012,Vitamin C Serum 30ml,1,649.00,5%,Cancelled
+OD2611020,21/11/2026,Arjun Nair,,9820012350,New Delhi,SKU-0101,Sunscreen SPF50,2,"1,098.00",15%,Delivered
+OD2611021,2026-11-22,Rohan Iyer,rohan.iyer@yahoo.in,9820012346,Mumbai,SKU-0101,Sunscreen SPF50,3,"₹1,647.00",0%,Returned
+OD2611022,23 Nov 2026,asha mehta,Asha.Mehta@gmail.com,9820012345,Bangalore,SKU-0045,Aloe Gel 100g,1,Rs. 299.00,10%,Cancelled
+OD2611023,"Nov 24, 2026",Imran Shaikh,imran.s@outlook.com,+919820012348,New Delhi,SKU-0007,Night Cream,2,"1,798.00",0%,delivered
+OD2611024,25-11-2026 14:25,Kavya Rao,kavya.rao@gmail,98200-12349,Delhi,SKU-0007,Night Cream,1,899.00,10%,Shipped
+OD2611025,26/11/2026,Neha Kapoor,neha.k@gmail.com,09820012347,Delhi,SKU-0220,Gift Box (Combo),2,"4,998.00",15%,Cancelled
+OD2611026,2026-11-27,Rohan Iyer,rohan.iyer@yahoo.in,9820012346,Bangalore,SKU-0045,Aloe Gel 100g,1 pcs,299.00,10%,delivered
+OD2611027,28 Nov 2026,Asha Mehta,asha.mehta@gmail.com,+91 98200 12345,Bengaluru,SKU-0045,Aloe Gel 100g,2,598.00,5%,delivered
+OD2611028,"Nov 1, 2026",Asha Mehta,asha.mehta@gmail.com,+91 98200 12345,bangalore,SKU-0101,Sunscreen SPF50,1,(549.00),,RTO
+OD2611029,02-11-2026 14:02,Kavya Rao,kavya.rao@gmail,98200-12349,Pune,SKU-0220,Gift Box (Combo),1,"2,499.00",10%,Cancelled
+OD2611030,03/11/2026,Arjun Nair,,9820012350,Chennai,SKU-0220,Gift Box (Combo),1,"2,499.00",,Shipped
+OD2611031,2026-11-04,Imran Shaikh,imran.s@outlook.com,+919820012348,Bombay,SKU-0220,Gift Box (Combo),2,"4,998.00",,Returned
+OD2611032,5 Nov 2026,Arjun Nair,,9820012350,Bombay,SKU-0007,Night Cream,2,"1,798.00",0%,delivered
+OD2611033,"Nov 6, 2026",Imran Shaikh,imran.s@outlook.com,+919820012348,Hyderabad,SKU-0045,Aloe Gel 100g,1,Rs. 299.00,0%,DELIVERED 
+OD2611034,07-11-2026 14:07,Asha Mehta,asha.mehta@gmail.com,+91 98200 12345,Pune,SKU-0012,Vitamin C Serum 30ml,1,649.00,5%,delivered
+OD2611035,08/11/2026,Neha Kapoor,neha.k@gmail.com,09820012347,Bangalore,SKU-0012,Vitamin C Serum 30ml,3,"₹1,947.00",0%,Delivered
+OD2611036,2026-11-09,Imran Shaikh,imran.s@outlook.com,+919820012348,Hyderabad,SKU-0220,Gift Box (Combo),1,"2,499.00",15%,DELIVERED 
+OD2611037,10 Nov 2026,Imran Shaikh,imran.s@outlook.com,+919820012348,New Delhi,SKU-0101,Sunscreen SPF50,1,549.00,0%,Shipped
+OD2611038,"Nov 11, 2026",Imran Shaikh,imran.s@outlook.com,+919820012348,mumbai ,SKU-0007,Night Cream,2,"1,798.00",15%,Delivered
+OD2611039,12-11-2026 14:12,Arjun Nair,,9820012350,mumbai ,SKU-0012,Vitamin C Serum 30ml,1 pcs,649.00,15%,Returned
+OD2611040,13/11/2026,Asha Mehta,asha.mehta@gmail.com,+91 98200 12345,mumbai ,SKU-0220,Gift Box (Combo),1,"2,499.00",5%,DELIVERED 
+OD2611041,2026-11-14,Asha Mehta,asha.mehta@gmail.com,+91 98200 12345,Bombay,SKU-0220,Gift Box (Combo),3,"7,497.00",15%,Cancelled
+OD2611042,15 Nov 2026,Kavya Rao,kavya.rao@gmail,98200-12349,Bangalore,SKU-0101,Sunscreen SPF50,1,₹549.00,10%,DELIVERED 
+OD2611043,"Nov 16, 2026",Kavya Rao,kavya.rao@gmail,98200-12349,Bangalore,SKU-0220,Gift Box (Combo),3,"7,497.00",15%,Cancelled
+OD2611044,17-11-2026 14:17,asha mehta,Asha.Mehta@gmail.com,9820012345,Delhi,SKU-0220,Gift Box (Combo),1,"Rs. 2,499.00",10%,Shipped
+OD2611045,18/11/2026,Rohan Iyer,rohan.iyer@yahoo.in,9820012346,Mumbai,SKU-0045,Aloe Gel 100g,3,897.00,,DELIVERED 
+OD2611046,2026-11-19,asha mehta,Asha.Mehta@gmail.com,9820012345,Bangalore,SKU-0012,Vitamin C Serum 30ml,1,649.00,,DELIVERED 
+OD2611047,20 Nov 2026,Neha Kapoor,neha.k@gmail.com,09820012347,Bombay,SKU-0220,Gift Box (Combo),2,"4,998.00",15%,DELIVERED 
+OD2611048,"Nov 21, 2026",Asha Mehta,asha.mehta@gmail.com,+91 98200 12345,bangalore,SKU-0045,Aloe Gel 100g,1,299.00,,delivered
+OD2611049,22-11-2026 14:22,Imran Shaikh,imran.s@outlook.com,+919820012348,Mumbai,SKU-0045,Aloe Gel 100g,3,₹897.00,5%,Shipped
+OD2611050,23/11/2026,Arjun Nair,,9820012350,Chennai,SKU-0007,Night Cream,1,899.00,0%,Shipped
+OD2611051,2026-11-24,Imran Shaikh,imran.s@outlook.com,+919820012348,Delhi,SKU-0012,Vitamin C Serum 30ml,1,649.00,,delivered
+OD2611052,25 Nov 2026,Asha Mehta,asha.mehta@gmail.com,+91 98200 12345,Bombay,SKU-0101,Sunscreen SPF50,2 pcs,"(1,098.00)",,Returned
+OD2611053,"Nov 26, 2026",Rohan Iyer,rohan.iyer@yahoo.in,9820012346,Hyderabad,SKU-0045,Aloe Gel 100g,1,299.00,0%,delivered
+OD2611054,27-11-2026 14:27,asha mehta,Asha.Mehta@gmail.com,9820012345,Hyderabad,SKU-0007,Night Cream,1,899.00,5%,Shipped
+OD2611055,28/11/2026,Arjun Nair,,9820012350,Pune,SKU-0007,Night Cream,1,Rs. 899.00,10%,RTO
+OD2611056,2026-11-01,Asha Mehta,asha.mehta@gmail.com,+91 98200 12345,mumbai ,SKU-0045,Aloe Gel 100g,1,(299.00),0%,RTO
+OD2611057,2 Nov 2026,asha mehta,Asha.Mehta@gmail.com,9820012345,Bengaluru,SKU-0007,Night Cream,1,899.00,10%,Delivered
+OD2611058,"Nov 3, 2026",Neha Kapoor,neha.k@gmail.com,09820012347,Hyderabad,SKU-0045,Aloe Gel 100g,3,897.00,10%,Shipped
+OD2611059,04-11-2026 14:04,Neha Kapoor,neha.k@gmail.com,09820012347,mumbai ,SKU-0101,Sunscreen SPF50,3,"1,647.00",,Shipped
+OD2611060,05/11/2026,Arjun Nair,,9820012350,Hyderabad,SKU-0012,Vitamin C Serum 30ml,1,649.00,,Cancelled
+OD2611004,05-11-2026 14:05,Kavya Rao,kavya.rao@gmail,98200-12349,Hyderabad,SKU-0012,Vitamin C Serum 30ml,2,"1,298.00",0%,Shipped
+OD2611011,2026-11-12,Imran Shaikh,imran.s@outlook.com,+919820012348,New Delhi,SKU-0220,Gift Box (Combo),1,"Rs. 2,499.00",,RTO
+OD2611021,2026-11-22,Rohan Iyer,rohan.iyer@yahoo.in,9820012346,Mumbai,SKU-0101,Sunscreen SPF50,3,"₹1,647.00",0%,Returned
+OD-TEST-1,15/11/2026,TEST,test@test.com,0000000000,Mumbai,SKU-0012,Vitamin C Serum 30ml,1,0.00,,Cancelled
+
+,,,,,,,Grand Total,,"1,02,345.00",,
