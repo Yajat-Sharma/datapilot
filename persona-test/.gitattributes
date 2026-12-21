@@ -1,0 +1,2 @@
+# Test inputs must stay byte-for-byte: no line-ending conversion.
+*.pdf binary
