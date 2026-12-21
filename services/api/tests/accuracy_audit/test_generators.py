@@ -2,10 +2,8 @@ import pandas as pd
 import pytest
 
 from app.services import recipe_runtime as runtime
-from app.services.profiler import profile_dataframe
 from tests.accuracy_audit.ground_truth import GroundTruth, InjectedError
 from tests.accuracy_audit.generators import (
-    expected_numeric_fill,
     make_all_missing_column_dataset,
     make_duplicates_dataset,
     make_dates_dataset,
@@ -103,37 +101,20 @@ def test_dates_dataset_last_review_date_column_is_parseable_by_the_real_engine()
         lambda: make_realworld_dataset("customers"),
     ],
 )
-def test_missing_numeric_expected_fix_matches_what_the_real_pipeline_writes(factory):
-    """Regression test for the hardcoded-"mean" bug (fixed in large_generators.py first, then
-    found again in generators.py): every missing-numeric expected_fix must equal the value the
-    real end-to-end auto-clean pipeline actually writes into that cell -- whatever strategy the
-    profiler picks and however many duplicate rows the final frame contains."""
+def test_the_real_pipeline_leaves_every_injected_blank_blank(factory):
+    """One click never invents a value: every injected blank is recorded as protected, and the
+    real end-to-end auto-clean pipeline leaves it blank (a blank deposit means no deposit)."""
     df, gt = factory()
     result = run_pipeline(df)
-    fill_ops = [op for op in result.operations if op.operation_type == "fill_missing_numeric"]
-    missing = [e for e in gt.errors_of_type("missing") if pd.api.types.is_numeric_dtype(df[e.column])]
-    assert missing and fill_ops
+    assert not [op for op in result.operations if op.operation_type.startswith("fill_missing")]
+    missing = gt.errors_of_type("missing")
+    assert missing and all(e.must_not_autofix and e.expected_fix is None for e in missing)
+    id_col = df.columns[0]
     for e in missing:
         # Locate the same row in the output by its unique id column, not by position.
-        id_col = df.columns[0]
         out = result.after_df.loc[result.after_df[id_col] == df.loc[e.row, id_col], e.column]
         assert len(out) == 1
-        assert out.iloc[0] == pytest.approx(e.expected_fix)
-
-
-def test_expected_numeric_fill_uses_the_engines_strategy_not_a_hardcoded_mean():
-    # A tiny column with an obvious IQR outlier: profiler.py recommends median here.
-    df = pd.DataFrame({"x": [1.0, 2.0, 3.0, 4.0, None, 1000.0]})
-    filled = expected_numeric_fill(df, "x")
-    assert filled.loc[4] == 3.0  # median of present values, not the mean (202.0)
-
-
-def test_expected_numeric_fill_ignores_exact_duplicate_rows_like_the_engine_does():
-    df = pd.DataFrame({"k": [1, 2, 2, 3, 4], "x": [1.0, 10.0, 10.0, None, 1.0]})
-    filled = expected_numeric_fill(df, "x")
-    # Engine drops row 2 (exact duplicate of row 1) before filling: mean of [1, 10, 1] = 4.0.
-    assert filled.loc[3] == 4.0
-    assert 2 not in filled.index
+        assert pd.isna(out.iloc[0])
 
 
 def test_large_dataset_row_count_and_vectorized_speed():
@@ -161,26 +142,8 @@ def test_large_dataset_ground_truth_matches_actual_data():
     assert missing_errors
     for e in missing_errors:
         assert pd.isna(df.loc[e.row, e.column])
-    # Recomputing the fix independently must match what was recorded inline. The fill strategy
-    # itself is not assumed here -- it is read from the real engine's own profiler
-    # recommendation for this exact column, the same way large_generators.py derives it, because
-    # a normally distributed salary column at this row count will often have an IQR outlier or
-    # skewness > 1, which flips profiler.py's deterministic rule from "mean" to "median".
-    profile = profile_dataframe(df, dataset_id="test", filename="test.csv")
-    salary_strategy = "mean"
-    for rec in profile.recommendations:
-        if rec.operation_type == "fill_missing_numeric" and rec.column == "salary":
-            salary_strategy = rec.suggested_params.get("strategy", "mean")
-            break
-    # The real engine's build_auto_clean always runs remove_duplicates before
-    # fill_missing_numeric, so the actual fill value comes from the POST-dedup column, not the
-    # original one -- large_generators.py computes it the same way (see its own comment).
-    dedup_df = runtime.remove_duplicate_rows(df)
-    survive_mask = ~df.duplicated(keep="first").to_numpy()
-    new_position = survive_mask.cumsum() - 1
-    filled_salary = runtime.fill_missing_numeric(dedup_df["salary"], salary_strategy)
-    for e in missing_errors:
-        assert filled_salary.iloc[new_position[e.row]] == e.expected_fix
+        # Blanks are protected: the engine must leave them blank, never fill them.
+        assert e.must_not_autofix and e.expected_fix is None
 
     ws_errors = gt.errors_of_type("whitespace")
     assert ws_errors

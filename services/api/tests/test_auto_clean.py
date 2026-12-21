@@ -36,9 +36,10 @@ def test_auto_clean_fixes_everything_without_touching_versions() -> None:
     assert body["source_format"] == "csv"
     assert body["quality_score_after"] > body["quality_score_before"]
     assert body["diff"]["rows_removed"] == 1
-    assert body["diff"]["missing_cells_after"] == 0
+    # Blank salary and department are left blank: one click never invents a value.
+    assert body["diff"]["missing_cells_after"] == 2
     assert body["fixes"]
-    assert body["score_breakdown_after"]["completeness_score"] == 40
+    assert not any("Fill" in fix or "Filled" in fix for fix in body["fixes"])
 
     # The one-click file is not a snapshot: custom cleaning still starts from the untouched original.
     state = client.get(f"/api/datasets/{dataset_id}").json()
@@ -94,7 +95,7 @@ def test_insights_can_run_on_the_cleaned_file() -> None:
     assert cleaned["overview"]["version_label"] == "Cleaned file"
     assert original["overview"]["row_count"] == 5
     assert cleaned["overview"]["row_count"] == 4  # duplicate removed
-    assert cleaned["overview"]["missing_cell_count"] == 0
+    assert cleaned["overview"]["missing_cell_count"] == 2  # blanks are never filled in for you
 
     groupby = client.get(
         f"/api/datasets/{dataset_id}/eda/groupby",

@@ -4,7 +4,7 @@ import { Fragment, useState } from "react";
 import { CheckCircle2, ChevronDown } from "lucide-react";
 import { DownloadButton } from "@/components/ui/DownloadButton";
 import { CleanedFilePreview } from "@/components/quality/CleanedFilePreview";
-import type { CleaningDiffSummary } from "@/types/quality";
+import type { CleaningDiffSummary, ColumnProfile } from "@/types/quality";
 import type { CellValue } from "@/types/upload";
 
 function plural(count: number, one: string, many: string): string {
@@ -22,6 +22,20 @@ export function summarizeChanges(diff: CleaningDiffSummary): string[] {
   if (diff.columns_removed > 0)
     parts.push(`Removed ${plural(diff.columns_removed, "column", "columns")}`);
   return parts;
+}
+
+/**
+ * Where the one-click file still has empty cells, and how to fill them if the person knows the
+ * right value. A blank deposit means no deposit, so DataPilot never guesses one.
+ */
+export function describeLeftBlank(blankCells: number, columns: ColumnProfile[]): string | null {
+  if (blankCells <= 0) return null;
+  const names = columns.filter((col) => col.missing_count > 0).map((col) => col.name.trim());
+  const shown = names.slice(0, 3).join(", ");
+  const more = names.length > 3 ? ` and ${names.length - 3} more` : "";
+  const where = shown ? `, in ${shown}${more}` : "";
+  const count = blankCells === 1 ? "1 empty cell left as it is" : `${blankCells.toLocaleString()} empty cells left as they are`;
+  return `${count}${where}. If they should be 0 or another value you know, fill them under Custom Cleaning below.`;
 }
 
 function formatCell(value: CellValue): string {
@@ -47,6 +61,8 @@ interface CleanedFileCardProps {
   preview?: { datasetId: string; which: "auto_clean" | "current"; fileLabel: string };
   /** Smaller links to the same file in other formats, e.g. CSV and Excel copies of a cleaned PDF. */
   alternateDownloads?: { href: string; label: string }[];
+  /** A line under "What changed" for what was deliberately left alone, e.g. empty cells. */
+  note?: string | null;
 }
 
 export function CleanedFileCard({
@@ -64,6 +80,7 @@ export function CleanedFileCard({
   headingId,
   preview,
   alternateDownloads = [],
+  note = null,
 }: CleanedFileCardProps) {
   const [showPreview, setShowPreview] = useState(false);
   const parts = changes ?? (diff ? summarizeChanges(diff) : []);
@@ -140,6 +157,8 @@ export function CleanedFileCard({
           </button>
         )}
       </div>
+
+      {note && <p className="mt-3 px-1 text-sm text-[#6e6e73]">{note}</p>}
 
       {!preview && showPreview && (
         <div id={previewId} className="mt-4 space-y-3">

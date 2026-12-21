@@ -10,7 +10,7 @@ import { ApplySafeFixesCard } from "@/components/quality/ApplySafeFixesCard";
 import { BeforeAfterComparison } from "@/components/quality/BeforeAfterComparison";
 import { CleaningWorkbench, describeOperation } from "@/components/quality/CleaningWorkbench";
 import { PipelineView } from "@/components/quality/PipelineView";
-import { CleanedFileCard } from "@/components/quality/CleanedFileCard";
+import { CleanedFileCard, describeLeftBlank } from "@/components/quality/CleanedFileCard";
 import { HealthScoreCard } from "@/components/quality/HealthScoreCard";
 import { ReproducibleRecipesCard } from "@/components/quality/ReproducibleRecipesCard";
 import {
@@ -356,7 +356,8 @@ function QualityWorkspace() {
                 <CleanedFileCard
                   headingId="cleaned-file-heading"
                   title="Your cleaned file is ready"
-                  subtitle="We fixed everything we found. Your original upload is kept as it was."
+                  subtitle="Only clear-cut fixes are made, and DataPilot never fills in an empty cell for you. Your original upload is kept as it was."
+                  note={describeLeftBlank(autoClean.diff.missing_cells_after, datasetState.profile.columns)}
                   downloadHref={getAutoCleanExportUrl(datasetState.dataset_id, fileFormat)}
                   downloadLabel={`Download cleaned ${formatLabel}`}
                   alternateDownloads={otherFormats.map((format) => ({

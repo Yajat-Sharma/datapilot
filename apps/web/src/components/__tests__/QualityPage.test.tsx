@@ -334,6 +334,24 @@ describe("Clean My Data page", () => {
   });
 
 
+  it("says empty cells are left empty, and where to fill them if they should be", async () => {
+    mockApi({
+      autoClean: {
+        ...AUTO_CLEAN,
+        diff: { ...AUTO_CLEAN.diff, cells_changed: 2, missing_cells_after: 1 },
+        fixes: ["Removed 1 duplicate row(s)"],
+      },
+    });
+    render(<QualityPage />);
+
+    await screen.findByRole("link", { name: /Download cleaned CSV/i });
+    expect(screen.queryByText(/We fixed everything we found/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/never fills in an empty cell/i)).toBeInTheDocument();
+    const note = screen.getByText(/1 empty cell left as it is/i);
+    expect(note).toHaveTextContent(/in revenue/);
+    expect(note).toHaveTextContent(/Custom Cleaning/i);
+  });
+
   it("commits the safe fixes as an undoable version, leaving out the ones switched off", async () => {
     const spy = mockApi();
     render(<QualityPage />);

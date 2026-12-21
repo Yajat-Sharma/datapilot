@@ -7,21 +7,16 @@ vectorized assignment over the whole column at once -- there is no Python loop o
 the small, fixed-size index arrays of rows actually touched by an injection (at most a few
 hundred rows regardless of ``row_count``), to build the matching :class:`InjectedError` records.
 
-Expected fixes for the missing-value and whitespace injections are computed by calling
-``recipe_runtime.fill_missing_numeric``/``trim_whitespace`` directly on the dirty columns (the
-same pattern Task 2's ``generators.py`` uses), so the ground truth can never drift from what the
-real engine would actually produce. The missing-salary fill *strategy* ("mean" vs "median") is
-not hardcoded: it is read from ``app.services.profiler.profile_dataframe``'s own recommendation
-for this exact column, because the real engine's deterministic rule (mean unless the column has
-an IQR outlier or skewness > 1) can and does flip to median for a normally distributed salary
-column at these row counts, purely from sample size.
+Expected fixes for the whitespace injections are computed by calling
+``recipe_runtime.trim_whitespace`` directly on the dirty column (the same pattern
+``generators.py`` uses), so the ground truth can never drift from what the real engine would
+actually produce. Injected blanks are protected: one click must leave them blank.
 """
 
 import numpy as np
 import pandas as pd
 
 from app.services import recipe_runtime as runtime
-from tests.accuracy_audit.generators import expected_numeric_fill
 from tests.accuracy_audit.ground_truth import GroundTruth, InjectedError
 
 DEPARTMENTS = ["Sales", "Engineering", "Marketing", "HR", "Finance"]
@@ -86,19 +81,12 @@ def make_large_dataset(row_count: int, seed: int = 101) -> tuple[pd.DataFrame, G
     # indexing, vectorized), so row_count is unchanged and the target becomes an exact dup. --
     df.iloc[dup_target_idx] = df.iloc[dup_source_idx].values
 
-    # Strategy (mean vs median, read from the real profiler's recommendation -- a normal salary
-    # column at 10k+ rows almost always has an IQR outlier, which flips it to median) and value
-    # (computed after the first-pass duplicate removal the engine runs before filling) both come
-    # from the shared expected_numeric_fill helper, called on the fully-injected frame. That
-    # helper exists so this bug class -- once fixed here, then found again in generators.py --
-    # has a single implementation. missing_idx is disjoint from dup_target_idx, so no missing
-    # row is ever dropped by deduplication and every lookup below exists.
-    filled_salary = expected_numeric_fill(df, "salary")
+    # A blank is never filled in by one click: the engine must leave it blank.
     for row in missing_idx:
         errors.append(
             InjectedError(
                 row=int(row), column="salary", error_type="missing",
-                expected_fix=float(filled_salary.loc[row]),
+                expected_fix=None, must_not_autofix=True,
             )
         )
 

@@ -16,11 +16,14 @@ later task's pipeline-vs-ground-truth diff still catches any case where the live
 with calling that function directly on this frozen fixture.
 
 Parameters the engine *chooses* (the fill strategy, a conversion's target dtype) are likewise
-read from the real profiler's recommendation, never hardcoded -- see ``expected_numeric_fill``.
+read from the real profiler's recommendation, never hardcoded -- see
+``engine_recommendation_param``.
 
-Note what this makes the ground truth mean: for fill/trim/convert errors, ``expected_fix`` is
-the engine's own intended output (e.g. the column median), not the value that was in the cell
-before it was blanked out. A true positive means "the pipeline applied its own documented fix",
+Note what this makes the ground truth mean: for trim/convert errors, ``expected_fix`` is the
+engine's own intended output, not necessarily the value the cell held before it was dirtied.
+Injected blanks are *protected* (``must_not_autofix=True``): one click never fills a blank,
+because any stand-in value (a median deposit, the most common answer) would be made up.
+A true positive means "the pipeline applied its own documented fix",
 not "the original value was recovered".
 """
 
@@ -47,29 +50,6 @@ def engine_recommendation_param(df: pd.DataFrame, operation_type: str, column: s
     raise ValueError(f"The real profiler made no {operation_type} recommendation for '{column}'.")
 
 
-def expected_numeric_fill(df: pd.DataFrame, column: str) -> pd.Series:
-    """What the real auto-clean pipeline fills ``column``'s missing cells with, per original row.
-
-    Must be called on the FINAL dirty frame -- after every injection, including appended exact
-    or near-duplicate rows -- because both inputs below depend on the whole frame:
-
-    - The strategy ("mean" vs "median") is read from ``profile_dataframe``'s own recommendation,
-      never hardcoded: profiler.py switches to "median" whenever the column has any IQR outlier
-      or |skewness| > 1, which small random samples trigger routinely.
-    - The value is computed on the frame as the engine sees it when the fill runs. The fill is
-      recommended in auto-clean's first pass, where ``remove_duplicates`` (recommended whenever
-      the dirty frame has exact duplicate rows) is ordered first and the other first-pass steps
-      never drop rows -- so the mean/median comes from the dirty frame minus its exact duplicates.
-
-    Returns the engine's filled column indexed by the original row labels of the rows that
-    survive that first deduplication (a dropped row has no entry, so a lookup fails loudly).
-    """
-    strategy = engine_recommendation_param(df, "fill_missing_numeric", column, "strategy")
-    survivors = ~df.duplicated(keep="first").to_numpy()
-    deduped = runtime.remove_duplicate_rows(df)
-    filled = runtime.fill_missing_numeric(deduped[column], str(strategy))
-    return pd.Series(filled.to_numpy(), index=df.index[survivors], name=column)
-
 FIRST_NAMES = [
     "Alice", "Bob", "Carol", "David", "Eve", "Frank", "Grace", "Heidi", "Ivan", "Judy",
     "Mallory", "Niaj", "Olivia", "Peggy", "Quentin", "Rupert", "Sybil", "Trent", "Uma", "Victor",
@@ -88,9 +68,7 @@ def _clean_people_baseline(rng: np.random.Generator, n: int = 20) -> pd.DataFram
     dept_idx = rng.integers(0, len(DEPARTMENTS), size=n)
     city_idx = rng.integers(0, len(CITIES), size=n)
     ages = rng.integers(22, 60, size=n)
-    # Salaries drawn from a symmetric normal band. A sample this small can still contain an IQR
-    # outlier or |skewness| > 1, which flips profiler.py's fill recommendation to "median", so no
-    # generator may assume "mean": missing-value expected fixes go through expected_numeric_fill.
+    # Salaries drawn from a symmetric normal band.
     salaries = np.round(rng.normal(loc=75000, scale=8000, size=n), 2)
 
     return pd.DataFrame(
@@ -138,23 +116,19 @@ def make_missing_values_dataset(seed: int = 42) -> tuple[pd.DataFrame, GroundTru
     for row in categorical_rows:
         df.loc[row, "department"] = np.nan
 
-    # Expected fixes are derived only after every injection is in place (see
-    # expected_numeric_fill's docstring for why the final frame matters).
-    filled_salary = expected_numeric_fill(df, "salary")
+    # A blank is never filled in by one click: the engine must leave it blank.
     for row in numeric_rows:
         errors.append(
             InjectedError(
                 row=int(row), column="salary", error_type="missing",
-                expected_fix=float(filled_salary.loc[row]),
+                expected_fix=None, must_not_autofix=True,
             )
         )
-
-    filled_dept = runtime.fill_missing_categorical(df["department"], "mode", None)
     for row in categorical_rows:
         errors.append(
             InjectedError(
                 row=int(row), column="department", error_type="missing",
-                expected_fix=filled_dept.loc[row],
+                expected_fix=None, must_not_autofix=True,
             )
         )
 
@@ -195,12 +169,12 @@ def make_all_missing_column_dataset(seed: int = 19) -> tuple[pd.DataFrame, Groun
     missing_rows = rng.choice(len(df), size=2, replace=False)
     for row in missing_rows:
         df.loc[row, "salary"] = np.nan
-    filled_salary = expected_numeric_fill(df, "salary")
+    # A blank is never filled in by one click: the engine must leave it blank.
     for row in missing_rows:
         errors.append(
             InjectedError(
                 row=int(row), column="salary", error_type="missing",
-                expected_fix=float(filled_salary.loc[row]),
+                expected_fix=None, must_not_autofix=True,
             )
         )
 
@@ -408,7 +382,7 @@ def make_data_types_dataset(seed: int = 5) -> tuple[pd.DataFrame, GroundTruth]:
     )
 
     # The target dtype is read from the real profiler's own convert_dtype recommendation rather
-    # than hardcoded, for the same reason expected_numeric_fill reads its strategy from it.
+    # than hardcoded, so the ground truth follows the engine's own choice.
     revenue_target = engine_recommendation_param(df, "convert_dtype", "revenue", "target_dtype")
     converted_revenue = runtime.convert_dtype(df["revenue"], str(revenue_target))
     for row in range(n):
@@ -579,12 +553,12 @@ def make_mixed_quality_dataset(seed: int = 17) -> tuple[pd.DataFrame, GroundTrut
         )
     )
 
-    filled_salary = expected_numeric_fill(df, "salary")
+    # A blank is never filled in by one click: the engine must leave it blank.
     for row in missing_rows:
         errors.append(
             InjectedError(
                 row=int(row), column="salary", error_type="missing",
-                expected_fix=float(filled_salary.loc[row]),
+                expected_fix=None, must_not_autofix=True,
             )
         )
 
@@ -674,8 +648,7 @@ def make_realworld_dataset(
     missing_rows = rng.choice(len(df), size=2, replace=False)
     for row in missing_rows:
         df.loc[row, numeric_col] = np.nan
-    # Recorded at the end, after the near-duplicate row is appended: that row's numeric value
-    # takes part in the engine's mean/median (see expected_numeric_fill).
+    # Recorded at the end, after the near-duplicate row is appended.
 
     text_col = spec["text_col"]
     ws_rows = rng.choice(len(df), size=2, replace=False)
@@ -704,12 +677,12 @@ def make_realworld_dataset(
         )
     )
 
-    filled = expected_numeric_fill(df, numeric_col)
+    # A blank is never filled in by one click: the engine must leave it blank.
     for row in missing_rows:
         errors.append(
             InjectedError(
                 row=int(row), column=numeric_col, error_type="missing",
-                expected_fix=float(filled.loc[row]),
+                expected_fix=None, must_not_autofix=True,
             )
         )
 

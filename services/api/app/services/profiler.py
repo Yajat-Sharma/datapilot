@@ -216,6 +216,10 @@ def _numeric_text_scan(series: pd.Series) -> tuple[pd.Series, pd.Series, bool] |
     return parsed, invalid, bool(plain.isna().any())
 
 
+# A whole number written with dots between groups of three digits: "1.200", "12.500.000".
+_DOT_THOUSANDS_ONLY = re.compile(r"^[+-]?[1-9]\d{0,2}(?:\.\d{3})+$")
+
+
 def _detect_convertible_target(
     series: pd.Series, inferred_type: InferredType, scan: tuple[pd.Series, pd.Series, bool] | None
 ) -> str | None:
@@ -226,6 +230,12 @@ def _detect_convertible_target(
     stripped = non_null.astype(str).str.strip()
     # Leading-zero codes (ZIPs, SKUs, account numbers) would lose their zeros as numbers.
     if bool(stripped.str.match(r"^[+-]?0\d").any()):
+        return None
+    # "1.200" is twelve hundred in a German file and 1.2 in an American one. If every value with a
+    # dot could be a thousands group (and none, like "2.35", proves the dot is a decimal mark), the
+    # upload kept the text on purpose: converting it here would guess, so suggest nothing.
+    dotted = stripped[stripped.str.contains(".", regex=False)]
+    if not dotted.empty and bool(dotted.str.match(_DOT_THOUSANDS_ONLY).all()):
         return None
     parsed, invalid, _ = scan
     # Only recommend conversions that convert_dtype can actually apply without dropping data.
@@ -326,6 +336,14 @@ _MAX_CLUSTER_DISTINCT = 200
 _CLUSTER_PUNCTUATION = re.compile(r"[.,;:_'\"()/&-]+")
 
 
+# Amounts such as "649.00", "(649.00)", "-299" or "Rs. 299.00". They are numbers, not spellings:
+# "(649.00)" is a refund of "649.00", so they must never be offered for merging.
+_NUMBER_LIKE = re.compile(
+    r"^\s*[(+-]?\s*(?:rs\.?|inr|usd|eur|gbp|[$€£¥₹₩₽₺₦¢])?\s*[+-]?\d[\d.,\s]*%?\s*(?:cr|dr|/-)?\s*\)?\s*$",
+    re.IGNORECASE,
+)
+
+
 def _cluster_key(text: str) -> str:
     return " ".join(_CLUSTER_PUNCTUATION.sub(" ", text.lower()).split())
 
@@ -401,7 +419,7 @@ def _detect_text_clusters(series: pd.Series) -> list[TextCluster]:
     if len(counts) < 2 or len(counts) > _MAX_CLUSTER_DISTINCT:
         return []
     values = [str(v) for v in counts.index]
-    keys = [_cluster_key(v) for v in values]
+    keys = ["" if _NUMBER_LIKE.match(v) else _cluster_key(v) for v in values]
     parent = list(range(len(values)))
 
     def find(i: int) -> int:
@@ -810,6 +828,9 @@ def profile_dataframe(
                     priority="high" if col_missing_pct >= 10.0 else "medium",
                     column=col_str,
                     suggested_params={"columns": [col_str], "strategy": strategy},
+                    # A filled-in number is made up: a blank deposit means no deposit, and a blank
+                    # rating means no answer. Only the person can say a stand-in is right.
+                    auto_apply=False,
                 )
             )
         elif missing_count > 0 and inferred_type in ("categorical", "boolean") and non_null_count > 0:
@@ -826,6 +847,8 @@ def profile_dataframe(
                     priority="high" if col_missing_pct >= 10.0 else "medium",
                     column=col_str,
                     suggested_params={"columns": [col_str], "strategy": "mode"},
+                    # Copying the most common value invents a status, city or answer for that row.
+                    auto_apply=False,
                 )
             )
 

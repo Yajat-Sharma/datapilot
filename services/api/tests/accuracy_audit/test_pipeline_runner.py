@@ -57,10 +57,10 @@ def test_incorrectly_modified_valid_values_survives_a_mid_frame_duplicate_remova
 
 
 def test_score_perfect_fix_yields_precision_recall_one():
-    df = pd.DataFrame({"a": [1.0, None, 3.0]})
+    df = pd.DataFrame({"a": ["x", " y", "z"]})
     gt = GroundTruth(
         dataset_name="t", seed=0, clean_row_count=3, clean_column_count=1,
-        errors=[InjectedError(row=1, column="a", error_type="missing", expected_fix=2.0)],
+        errors=[InjectedError(row=1, column="a", error_type="whitespace", expected_fix="y")],
     )
     result = run_pipeline(df)
     metrics = score(gt, result)
@@ -132,7 +132,7 @@ def test_realworld_fixture_errors_are_scored_on_the_correct_surviving_rows():
     df, gt = make_realworld_dataset("students")
     metrics = score(gt, run_pipeline(df))
     assert metrics.unscored_errors == 0
-    assert metrics.recall == 1.0  # missing (median fill) + whitespace all fixed as the engine intends
+    assert metrics.recall == 1.0  # whitespace fixed; injected blanks are protected and left blank
     assert metrics.false_positives == 1  # near-duplicate removed after trimming
     assert metrics.issues_detected == metrics.true_positives  # no detection without a real change
 
@@ -197,7 +197,9 @@ def test_all_missing_columns_do_not_crash_the_pipeline_or_get_invented_values():
 
     metrics = score(gt, result)
     assert metrics.false_positives == 0  # no fabricated values in the empty columns
-    assert metrics.recall == 1.0  # the ordinary missing salary cells were still filled
+    # The ordinary missing salary cells are protected too: nothing is left to "fix", so recall
+    # has no denominator (n/a), and not one of the 26 protected cells was filled in.
+    assert metrics.recall is None
 
 
 def test_usable_operations_skips_a_fill_on_an_all_missing_column_and_keeps_the_rest():

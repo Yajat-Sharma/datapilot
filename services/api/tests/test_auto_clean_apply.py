@@ -108,13 +108,13 @@ def test_fixes_that_no_longer_fit_are_skipped_not_fatal() -> None:
     steps = _steps(dataset_id)
     client.post(
         f"/api/datasets/{dataset_id}/clean/apply",
-        json={"operations": [{"operation_type": "remove_columns", "columns": ["salary"]}]},
+        json={"operations": [{"operation_type": "remove_columns", "columns": ["department"]}]},
     )
 
     body = _apply(dataset_id)
-    salary_steps = [s["index"] for s in steps if "salary" in s["operation"]["columns"]]
-    assert salary_steps
-    assert set(salary_steps) <= set(body["skipped_steps"])
+    department_steps = [s["index"] for s in steps if "department" in s["operation"]["columns"]]
+    assert department_steps
+    assert set(department_steps) <= set(body["skipped_steps"])
     assert body["current_version"] == 2
 
 
@@ -160,8 +160,9 @@ def test_rows_report_cell_changes_against_the_original() -> None:
     assert page["rows"][0]["department"] == "Engineering"
     assert page["changes"][0] == {"department": " Engineering "}
     # Row 2 of the cleaned file is "Sales" (the duplicate row was dropped above it); its blank
-    # salary was filled.
-    assert page["rows"][1]["id"] == 2 and page["changes"][1] == {"salary": None}
+    # salary is left blank, so nothing in it changed.
+    assert page["rows"][1]["id"] == 2 and page["changes"][1] == {}
+    assert page["rows"][1]["salary"] is None
     assert page["changed_cell_count"] == sum(len(c) for c in page["changes"])
 
     # Nothing is committed yet, so "current" is the original: no changes.
