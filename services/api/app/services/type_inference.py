@@ -13,18 +13,23 @@ conversion cannot change what a cell means:
 * The delimiter is sniffed (comma, semicolon, tab or pipe). In files that are not
   comma-separated, plain decimal-comma numbers ("1.234,56") are read as numbers, the way a
   spreadsheet in that locale would show them.
+* Report titles and notes above the column names ("Orders 01-Nov to 30-Nov") are skipped, and
+  "Grand Total" / "Summe" rows are left out so they aren't counted as records.
 
-The functions below are self-contained (only the standard library, ``numpy`` and ``pandas``) because the
-recipe generator embeds their source in exported scripts, so a replay reads files exactly
-the way the app does.
+The functions below are self-contained (the standard library, ``numpy``, ``pandas`` and the
+equally self-contained ``summary_rows``) because the recipe generator embeds their source in
+exported scripts, so a replay reads files exactly the way the app does.
 """
 
 import csv
 import io
+import math
 import re
 
 import numpy as np
 import pandas as pd
+
+from app.services.summary_rows import SUMMARY_LABEL, split_summary_rows, summary_rows_note
 
 NULL_PLACEHOLDER_TOKENS = frozenset({"", "na", "n/a", "nan", "null", "none", "nil", "-", "--"})
 BOOLEAN_TRUE_LITERALS = frozenset({"true"})
@@ -36,6 +41,8 @@ _DOT_THOUSANDS_PATTERN = re.compile(r"^[+-]?\d{1,3}(?:\.\d{3})+$")
 CSV_DELIMITER_CANDIDATES = (",", ";", "\t", "|")
 _SNIFF_SAMPLE_CHARS = 64 * 1024
 _SNIFF_MAX_ROWS = 50
+# Lines scanned for the column names: titles and notes above a table are only a few lines.
+_HEADER_SCAN_ROWS = 30
 _INT64_MIN = -(2**63)
 _INT64_MAX = 2**63 - 1
 
@@ -122,6 +129,9 @@ def detect_delimiter(sample: str) -> str:
             continue
         if truncated and len(rows) > 2:
             rows = rows[:-1]  # the last row may be cut off by the sample limit
+        # A one-cell report title above the table says nothing about the delimiter.
+        while len(rows) > 1 and sum(1 for cell in rows[0] if cell.strip()) <= 1:
+            rows = rows[1:]
         if not rows or len(rows[0]) < 2:
             continue
         width = len(rows[0])
@@ -130,6 +140,65 @@ def detect_delimiter(sample: str) -> str:
         if score > best_score:
             best, best_score = candidate, score
     return best
+
+
+def _looks_like_number(cell: str) -> bool:
+    try:
+        float(cell.strip().replace(",", ""))
+        return True
+    except ValueError:
+        return False
+
+
+def find_header_line(sample: str, sep: str) -> int:
+    """How many lines to skip to reach the column names (0 for an ordinary CSV).
+
+    The header is the first row that fills at least half of the table's width, mostly with text
+    rather than numbers. The lines above it are skipped only if every one of them is a title,
+    a note or blank: at most one filled cell, or fewer fields than the header has.
+    """
+    reader = csv.reader(io.StringIO(sample), delimiter=sep)
+    records: list[tuple[int, list[str]]] = []
+    start = 0
+    try:
+        for row in reader:
+            records.append((start, row))
+            start = reader.line_num
+            if len(records) >= _HEADER_SCAN_ROWS:
+                break
+    except csv.Error:
+        return 0
+    filled = [sum(1 for cell in row if cell.strip()) for _, row in records]
+    width = max(filled, default=0)
+    if width < 2:
+        return 0
+    needed = max(2, math.ceil(width * 0.5))
+    for index, (line, row) in enumerate(records):
+        if filled[index] < needed:
+            continue
+        labels = [cell for cell in row if cell.strip()]
+        if sum(1 for cell in labels if not _looks_like_number(cell)) / len(labels) < 0.6:
+            return 0  # the first full row is data: there is no title above it
+        above = range(index)
+        if all(filled[i] <= 1 or len(records[i][1]) < len(row) for i in above):
+            return line
+        return 0
+    return 0
+
+
+def _drop_summary_rows(raw_df: pd.DataFrame) -> tuple[pd.DataFrame, int]:
+    """Leave out "Grand Total" / "Summe" rows; most files have none, so check cheaply first."""
+    if raw_df.empty:
+        return raw_df, 0
+    has_label = raw_df.apply(lambda col: col.str.match(SUMMARY_LABEL, na=False)).to_numpy().any()
+    if not has_label:
+        return raw_df, 0
+    body = [[None if pd.isna(v) else v for v in row] for row in raw_df.itertuples(index=False, name=None)]
+    kept, removed = split_summary_rows(body)
+    if not removed:
+        return raw_df, 0
+    kept_df = pd.DataFrame(kept, columns=raw_df.columns, dtype=object)
+    return kept_df.where(kept_df.notna(), np.nan), len(removed)
 
 
 def detect_text_encoding(raw: bytes) -> str:
@@ -143,15 +212,21 @@ def detect_text_encoding(raw: bytes) -> str:
     raise UnicodeDecodeError("utf-8", raw[:1], 0, 1, "file is neither UTF-8 nor Windows-1252")
 
 
-def read_csv_lossless(path: str, encoding: str, sep: str | None = None) -> pd.DataFrame:
+def read_csv_lossless(
+    path: str, encoding: str, sep: str | None = None, notes: list[str] | None = None
+) -> pd.DataFrame:
     """Read a CSV with every cell as text (only empty cells missing), then infer types losslessly.
 
     The delimiter is sniffed unless ``sep`` is given. ``index_col=False`` stops pandas from
     turning the first column into the index when rows have one more field than the header.
+    Title lines above the column names and total rows are left out; when ``notes`` is given, a
+    plain-language line is added for each.
     """
+    with open(path, encoding=encoding, newline="") as handle:
+        sample = handle.read(_SNIFF_SAMPLE_CHARS)
     if sep is None:
-        with open(path, encoding=encoding, newline="") as handle:
-            sep = detect_delimiter(handle.read(_SNIFF_SAMPLE_CHARS))
+        sep = detect_delimiter(sample)
+    skip = find_header_line(sample, sep)
     raw_df = pd.read_csv(
         path,
         encoding=encoding,
@@ -162,7 +237,18 @@ def read_csv_lossless(path: str, encoding: str, sep: str | None = None) -> pd.Da
         na_values=[""],
         on_bad_lines="error",
         skip_blank_lines=True,
+        skiprows=skip,
     )
     raw_df = raw_df.reset_index(drop=True)
     raw_df.columns = [str(col) for col in raw_df.columns]
+    raw_df, removed = _drop_summary_rows(raw_df)
+    if notes is not None:
+        # Blank lines above the table are skipped too, but only the titles are worth a mention.
+        titles = sum(1 for line in sample.splitlines()[:skip] if line.strip(" \t,;|\ufeff"))
+        if titles:
+            lines = "line" if titles == 1 else "lines"
+            notes.append(f"Skipped {titles} title {lines} above the column names.")
+        note = summary_rows_note(removed)
+        if note:
+            notes.append(note)
     return infer_column_types(raw_df, decimal_comma=sep != ",")

@@ -345,6 +345,7 @@ def _extract_pdf_contents(
         filename=filename,
         file_size_bytes=file_size_bytes,
         df=df,
+        notes=notes,
     )
 
     return PdfUploadResponse(

@@ -13,9 +13,14 @@ A product called "Total Gym" with a filled-in row therefore stays.
 
 import re
 
+# English, German ("Summe", "Gesamt") and bank-statement ("Statement Summary") labels.
 _SUMMARY_LABEL = re.compile(
-    r"^\s*(grand\s*total|sub[\s-]*total|totals?|sum)\b(?:\s*[:\-–]?.*)?$", re.IGNORECASE
+    r"^\s*(grand\s*total|sub[\s-]*total|totals?|sum|summe|gesamt\w*|insgesamt|(?:statement\s+)?summary)"
+    r"\b(?:\s*[:\-–]?.*)?$",
+    re.IGNORECASE,
 )
+# Public so a reader can check a whole column at once before scanning row by row.
+SUMMARY_LABEL = _SUMMARY_LABEL
 _NUMBER_CLEANUP = re.compile(r"[\s,$€£¥₹]")
 
 

@@ -39,7 +39,8 @@ No account, no setup. Uploads are kept in memory for a limited time and can be d
 
 - **CSVs** separated by commas, semicolons, tabs or pipes.
 - **Workbooks and PDFs with several tables:** pick the sheet or table you want. A PDF table that runs over several pages counts as one.
-- **Total rows** such as "Grand Total" in Excel and PDF tables are left out, so they don't skew your numbers, and you're told how many were dropped.
+- **Total rows** such as "Grand Total", "Statement Summary" or "Summe" in CSV, Excel and PDF tables are left out, so they don't skew your numbers, and you're told how many were dropped.
+- **Report titles above the table** (a line like "Orders 01-Nov to 30-Nov") are skipped in CSVs and Excel sheets, so the real column names are found.
 - **Formatted numbers** like `$1,200.00`, `1.234,56`, `42.5%` and `(450.00)` are read as numbers.
 - **Dates** in mixed formats can be standardized to `YYYY-MM-DD`. Dates that could be read two ways are left for you to decide.
 - **Similar spellings** of the same value can be merged, and near-duplicate rows are flagged for you to review, never removed for you.
@@ -48,7 +49,7 @@ No account, no setup. Uploads are kept in memory for a limited time and can be d
 
 ## How it works
 
-1. **Upload** a CSV, an Excel workbook (.xlsx: pick the sheet, title rows above the table are skipped) or a PDF with tables (pick the table): up to 10 MB free, or 25 MB with Pro ($7/month). Or paste a Google Sheets link shared as "Anyone with the link".
+1. **Upload** a CSV (title lines above the table are skipped), an Excel workbook (.xlsx: pick the sheet, title rows above the table are skipped) or a PDF with tables (pick the table): up to 10 MB free, or 25 MB with Pro ($7/month). Or paste a Google Sheets link shared as "Anyone with the link".
 2. **Choose** what you want: clean the data, explore it, or open the dashboard.
 3. **Preview** each fix and apply the ones you want, or apply all the safe ones at once.
 4. **Export** the clean file, a report or a reusable recipe.

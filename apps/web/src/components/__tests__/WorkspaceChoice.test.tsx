@@ -70,6 +70,15 @@ describe("Screen 3 — Choose Your Action", () => {
     expect(screen.getByText("West")).toBeInTheDocument();
   });
 
+  it("says how the file was read, without opening the preview", () => {
+    const notes = [
+      "Skipped 1 title line above the column names.",
+      "Left out 1 total/subtotal row so sums and averages aren't counted twice.",
+    ];
+    render(<ActionChoiceView datasetState={{ ...SAMPLE_STATE, notes }} pdfOnlyResult={null} />);
+    for (const note of notes) expect(screen.getByText(note)).toBeInTheDocument();
+  });
+
   it("renders extracted text view cleanly when a text-only PDF has no tables", () => {
     render(
       <ActionChoiceView

@@ -140,6 +140,15 @@ export function ActionChoiceView({ datasetState, pdfOnlyResult }: ActionChoiceVi
         </div>
       </div>
 
+      {/* How the file was read: rows left out must never be a surprise. */}
+      {datasetState.notes && datasetState.notes.length > 0 && (
+        <ul className="-mt-4 space-y-1 px-1 text-sm text-[#6e6e73]">
+          {datasetState.notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+      )}
+
       {/* Screen 3 Headline */}
       <div className="text-center">
         <h1

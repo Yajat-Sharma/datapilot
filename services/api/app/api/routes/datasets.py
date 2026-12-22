@@ -71,6 +71,7 @@ def get_dataset_state(
         preview_rows=dataframe_to_preview_rows(snap.df, limit=settings.preview_row_limit),
         profile=snap.profile,
         history=session.history_metadata(),
+        notes=session.import_notes,
     )
 
 

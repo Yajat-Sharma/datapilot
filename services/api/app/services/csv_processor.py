@@ -120,7 +120,8 @@ def _parse_csv_and_store(
     encoding = _detect_encoding(temp_path)
 
     try:
-        df = read_csv_lossless(str(temp_path), encoding=encoding)
+        notes: list[str] = []
+        df = read_csv_lossless(str(temp_path), encoding=encoding, notes=notes)
     except pd.errors.EmptyDataError as exc:
         raise CSVValidationError(
             "The uploaded CSV file contains no columns or readable data.",
@@ -144,6 +145,7 @@ def _parse_csv_and_store(
         filename=filename,
         file_size_bytes=file_size_bytes,
         df=df,
+        notes=notes,
     )
 
     return UploadPreviewResponse(
@@ -154,6 +156,7 @@ def _parse_csv_and_store(
         column_count=int(df.shape[1]),
         columns=columns,
         preview_rows=dataframe_to_preview_rows(df, limit=preview_limit),
+        notes=notes,
     )
 
 

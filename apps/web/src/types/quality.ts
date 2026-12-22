@@ -248,6 +248,8 @@ export interface DatasetStateResponse {
   preview_rows: Record<string, CellValue>[];
   profile: DatasetProfileReport;
   history: SnapshotMeta[];
+  /** How the file was read: title lines skipped, total rows left out. */
+  notes?: string[];
 }
 
 export interface CleaningResponse {

@@ -277,7 +277,7 @@ def _parse_excel_and_store(
     notes: list[str] = []
     df = sheet_rows_to_dataframe(rows, notes)
     session = get_dataset_store().create_session(
-        filename=filename, file_size_bytes=file_size_bytes, df=df
+        filename=filename, file_size_bytes=file_size_bytes, df=df, notes=notes
     )
     return UploadPreviewResponse(
         dataset_id=session.dataset_id,

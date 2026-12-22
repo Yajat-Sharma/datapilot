@@ -1,6 +1,7 @@
 """Generate reproducible, standalone Pandas Python scripts from DataPilot cleaning recipes.
 
-The script embeds the exact source of ``type_inference`` (how files are read) and
+The script embeds the exact source of ``summary_rows`` and ``type_inference`` (how files are
+read, including skipped title lines and left-out total rows) and
 ``recipe_runtime`` (what each step does), the same code the app runs. A replay therefore
 reads the file and transforms it exactly as DataPilot did; ``tests/test_recipe_parity.py``
 checks this for every operation type.
@@ -10,7 +11,7 @@ import inspect
 from pathlib import Path
 
 from app.schemas.cleaning import CleaningOperation
-from app.services import recipe_runtime, type_inference
+from app.services import recipe_runtime, summary_rows, type_inference
 
 
 def _step_lines(op: CleaningOperation) -> list[str]:
@@ -58,12 +59,19 @@ def _step_lines(op: CleaningOperation) -> list[str]:
 
 
 def _embedded_module(module: object, title: str) -> list[str]:
+    # Imports of DataPilot's own modules are dropped: those modules are embedded earlier in the
+    # same script, and the person running it does not have DataPilot installed.
+    source = "\n".join(
+        line
+        for line in inspect.getsource(module).rstrip().splitlines()  # type: ignore[arg-type]
+        if not line.startswith("from app.")
+    )
     return [
         "",
         "# " + "=" * 76,
         f"# {title} (copied verbatim from DataPilot so the replay matches the app exactly)",
         "# " + "=" * 76,
-        inspect.getsource(module).rstrip(),  # type: ignore[arg-type]
+        source,
     ]
 
 
@@ -88,6 +96,7 @@ def generate_pandas_recipe_script(filename: str, operations: list[CleaningOperat
         "",
         "import sys",
     ]
+    lines += _embedded_module(summary_rows, "Total rows")
     lines += _embedded_module(type_inference, "File reading")
     lines += _embedded_module(recipe_runtime, "Cleaning steps")
     lines += [

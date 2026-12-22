@@ -194,6 +194,8 @@ class DatasetStateResponse(BaseModel):
     preview_rows: list[dict[str, CellValue]]
     profile: DatasetProfileReport
     history: list[SnapshotMeta]
+    # How the file was read: title lines skipped, total rows left out.
+    notes: list[str] = Field(default_factory=list)
 
 
 class CleaningResponse(BaseModel):
