@@ -641,6 +641,72 @@ body {
   }
 }
 
+/* On a phone the panel scrolls as one list. Wider screens keep the table header and controls in view. */
+.preview-panel {
+  max-height: 100dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.preview-rows {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+@media (width < 40rem) {
+  .preview-rows {
+    max-width: 579px;
+    margin-inline: auto;
+  }
+}
+
+@media (min-width: 40rem) {
+  .preview-rows {
+    overflow-x: auto;
+  }
+}
+
+.preview-rows td[data-changed] {
+  background-color: var(--accent-soft);
+}
+
+.preview-rows tbody tr:hover td:not([data-changed]) {
+  background-color: var(--bg-subtle);
+}
+
+@media (min-width: 40rem) and (min-height: 36rem) {
+  .preview-panel {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 4rem);
+    overflow: hidden;
+  }
+  .preview-rows {
+    min-height: 0;
+    overflow: auto;
+  }
+}
+
+@container (width < 580px) {
+  .preview-rows .csv-preview-table tbody td {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 0.75rem;
+    overflow-wrap: anywhere;
+  }
+  .preview-rows .csv-preview-table tbody td::before {
+    content: attr(data-label);
+  }
+  .preview-rows td > span {
+    text-align: right;
+    white-space: pre-wrap;
+  }
+  .preview-rows .csv-preview-table tbody th[scope="row"] {
+    position: static;
+    background: var(--bg-subtle);
+  }
+}
+
 /* Native determinate/indeterminate progress styling */
 .datapilot-progress {
   inline-size: 100%;

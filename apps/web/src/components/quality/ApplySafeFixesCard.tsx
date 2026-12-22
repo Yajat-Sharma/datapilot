@@ -87,7 +87,7 @@ export function ApplySafeFixesCard({
             id="apply-safe-fixes-heading"
             className="text-lg font-semibold tracking-tight text-[var(--ink-primary)]"
           >
-            Use the cleaned file everywhere
+            Apply fixes to your workspace
           </h2>
 
           {applied ? (
@@ -97,8 +97,7 @@ export function ApplySafeFixesCard({
                 {applied.label}. Saved as version v{applied.version}.
               </p>
               <p>
-                Recipes, monthly checks, data checks and Insights now use the cleaned file. Undo it
-                any time under Custom cleaning.
+                You can download your saved version under Custom cleaned file or undo changes under Custom Cleaning.
               </p>
               {skippedDescriptions.length > 0 && (
                 <p className="text-[var(--warn-ink)]">
@@ -109,16 +108,16 @@ export function ApplySafeFixesCard({
           ) : (
             <>
               <p className="mt-1.5 text-sm leading-relaxed text-[var(--ink-secondary)]">
-                Save these fixes as a new version you can undo. Recipes, monthly checks, data checks
-                and Insights then all use the cleaned file. Switch off any fix you don&apos;t want.
-                {currentVersion > 0 && ` They're added on top of your current version (v${currentVersion}).`}
+                Save the selected fixes as a new version for Insights, recipes and checks.
+                You can undo it under Custom Cleaning.
+                {currentVersion > 0 && ` These fixes build on version ${currentVersion}.`}
               </p>
 
               <fieldset className="mt-4">
                 <legend className="text-xs font-medium text-[var(--ink-secondary)]">
                   Fixes to apply ({chosen.length} of {steps.length})
                 </legend>
-                <ul className="mt-2 space-y-1.5">
+                <ul className="mt-2 grid gap-x-7 gap-y-2 md:grid-cols-2">
                   {steps.map((step) => {
                     const id = `safe-fix-${step.index}`;
                     return (
@@ -159,6 +158,11 @@ export function ApplySafeFixesCard({
                 </button>
                 {chosen.length === 0 && (
                   <span className="text-xs text-[var(--ink-tertiary)]">Switch on at least one fix.</span>
+                )}
+                {!allChosen && chosen.length > 0 && (
+                  <p className="text-sm text-[var(--ink-secondary)]" role="status">
+                    To download just these changes, apply them first, then download the custom cleaned file below.
+                  </p>
                 )}
               </div>
             </>

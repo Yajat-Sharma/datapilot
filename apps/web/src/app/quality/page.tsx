@@ -355,8 +355,8 @@ function QualityWorkspace() {
               <>
                 <CleanedFileCard
                   headingId="cleaned-file-heading"
-                  title="Your cleaned file is ready"
-                  subtitle="Only clear-cut fixes are made, and DataPilot never fills in an empty cell for you. Your original upload is kept as it was."
+                  title="Download a cleaned copy"
+                  subtitle="This copy includes all safe fixes for your original upload. Downloading it leaves your workspace unchanged."
                   note={describeLeftBlank(autoClean.diff.missing_cells_after, datasetState.profile.columns)}
                   downloadHref={getAutoCleanExportUrl(datasetState.dataset_id, fileFormat)}
                   downloadLabel={`Download cleaned ${formatLabel}`}
@@ -387,6 +387,7 @@ function QualityWorkspace() {
                   scoreBefore={autoClean.quality_score_before}
                   scoreAfter={autoClean.quality_score_after}
                   breakdown={autoClean.score_breakdown_after}
+                  emptyCells={autoClean.diff.missing_cells_after}
                 />
               </>
             ) : autoCleanError ? (
@@ -440,7 +441,7 @@ function QualityWorkspace() {
                 headingId="custom-file-heading"
                 tone="secondary"
                 title="Custom cleaned file"
-                subtitle="Only the changes you chose were made. Everything else is exactly as you uploaded it."
+                subtitle={`Download workspace version ${datasetState.current_version} with the fixes you applied.`}
                 downloadHref={getExportCsvUrl(
                   datasetState.dataset_id,
                   datasetState.current_version,

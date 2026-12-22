@@ -92,7 +92,7 @@ export function PipelineView({ history, queuedOperations, describeOperation, isB
           </h2>
           <p className="mt-1 text-sm text-[var(--ink-secondary)]">
             {applied === 0
-              ? "Nothing has been changed yet. Each fix you apply shows up here as a step."
+              ? "Nothing has been changed yet in your workspace. Applied fixes will appear here."
               : `${applied} ${applied === 1 ? "step" : "steps"} applied: ${first.row_count.toLocaleString()} → ${last.row_count.toLocaleString()} rows, quality score ${Math.round(first.quality_score)} → ${Math.round(last.quality_score)}.`}
           </p>
         </div>
@@ -164,7 +164,9 @@ export function PipelineView({ history, queuedOperations, describeOperation, isB
               />
             </div>
             <p className="mt-2 text-sm font-medium text-[var(--ink-primary)]">Cleaned file</p>
-            <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">Download as CSV or Excel below.</p>
+            <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
+              {applied ? "Download your saved version below." : "Download the automatic copy above."}
+            </p>
           </div>
         </li>
       </ol>

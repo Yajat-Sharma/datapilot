@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowDown, ArrowRight, Sparkles } from "lucide-react";
 import type { EdaOverview, ExecutiveSummary } from "@/types/eda";
 import { FindingsSpotlight, type FindingsData } from "@/components/eda/FindingsSpotlight";
+import { presentDatasetOverview, presentHeadlineMetric } from "@/lib/insightPresentation";
 
 interface InsightsSummaryProps extends Omit<FindingsData, "overview"> {
   datasetId: string;
@@ -99,12 +100,15 @@ export function InsightsSummary({
           Your data at a glance
         </h2>
         <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-[#6e6e73]">
-          {summary.dataset_overview}
+          {presentDatasetOverview(summary, overview, [
+            ...numericAnalysis.map((column) => column.column),
+            ...categoricalAnalysis.map((column) => column.column),
+          ])}
         </p>
 
         {summary.headline_metrics.length > 0 && (
           <dl className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {summary.headline_metrics.map((metric) => (
+            {summary.headline_metrics.map(presentHeadlineMetric).map((metric) => (
               <div key={metric.id} className="rounded-2xl bg-[#f5f5f7] p-4">
                 <dt className="text-xs font-medium text-[#6e6e73]">{metric.label}</dt>
                 <dd className="mt-1.5 text-2xl font-semibold tabular-nums tracking-tight text-[#1d1d1f]">

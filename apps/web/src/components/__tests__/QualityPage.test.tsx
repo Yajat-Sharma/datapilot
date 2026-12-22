@@ -304,10 +304,11 @@ describe("Clean My Data page", () => {
       "href",
       expect.stringContaining("/api/datasets/ds-test-123/auto-clean/export")
     );
-    expect(screen.getByText(/Removed 1 repeated row · Filled 1 empty cell · Tidied 2 values/i)).toBeInTheDocument();
+    expect(screen.getByText(/Removed 1 repeated row · 3 cell edits across all steps/i)).toBeInTheDocument();
     expect(screen.getByText("96")).toBeInTheDocument();
     expect(screen.getByText(/Up from 61 before cleaning/i)).toBeInTheDocument();
-    expect(screen.getByText(/ready to use for reports/i)).toBeInTheDocument();
+    expect(screen.getByText(/Still needs review/i)).toBeInTheDocument();
+    expect(screen.getByText(/Downloading it leaves your workspace unchanged/i)).toBeInTheDocument();
     expect(screen.getByText("No empty cells")).toBeInTheDocument();
     expect(screen.getByText(/A few numbers are much higher or lower/i)).toBeInTheDocument();
 
@@ -346,7 +347,7 @@ describe("Clean My Data page", () => {
 
     await screen.findByRole("link", { name: /Download cleaned CSV/i });
     expect(screen.queryByText(/We fixed everything we found/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/never fills in an empty cell/i)).toBeInTheDocument();
+    expect(screen.getByText(/Still needs review · 1 blank$/i)).toBeInTheDocument();
     const note = screen.getByText(/1 empty cell left as it is/i);
     expect(note).toHaveTextContent(/in revenue/);
     expect(note).toHaveTextContent(/Custom Cleaning/i);
@@ -361,10 +362,11 @@ describe("Clean My Data page", () => {
     expect(median).toBeChecked();
     fireEvent.click(median);
     expect(applyButton).toHaveTextContent(/Apply 1 selected fix/i);
+    expect(screen.getByText(/To download just these changes/i)).toBeInTheDocument();
 
     fireEvent.click(applyButton);
     expect(await screen.findByText(/Applied 1 safe fix\. Saved as version v1\./i)).toBeInTheDocument();
-    expect(screen.getByText(/Recipes, monthly checks, data checks and Insights now use the cleaned file/i)).toBeInTheDocument();
+    expect(screen.getByText(/Download workspace version 1/i)).toBeInTheDocument();
 
     const call = spy.mock.calls.find(([input]) => String(input).includes("/auto-clean/apply"));
     expect(call).toBeDefined();

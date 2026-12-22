@@ -4,6 +4,7 @@ import type { QualityScoreBreakdown } from "@/types/quality";
 interface HealthScoreCardProps {
   scoreBefore: number;
   scoreAfter: number;
+  emptyCells: number;
   breakdown?: QualityScoreBreakdown | null;
 }
 
@@ -11,7 +12,7 @@ function describe(score: number) {
   if (score >= 90)
     return {
       label: "Healthy",
-      meaning: "Your data is ready to use for reports, charts and sharing.",
+      meaning: "The cleaned copy scores well on the quality checks.",
       barClass: "bg-emerald-500",
       textClass: "text-emerald-700",
     };
@@ -19,7 +20,7 @@ function describe(score: number) {
     return {
       label: "Good",
       meaning:
-        "Your data is usable. A few small things are worth a quick look.",
+        "Review the checks below before using this copy.",
       barClass: "bg-[#0071e3]",
       textClass: "text-[#0071e3]",
     };
@@ -43,6 +44,7 @@ function describe(score: number) {
 export function HealthScoreCard({
   scoreBefore,
   scoreAfter,
+  emptyCells,
   breakdown,
 }: HealthScoreCardProps) {
   const after = Math.round(scoreAfter);
@@ -54,9 +56,9 @@ export function HealthScoreCard({
     ? []
     : [
         {
-          ok: near(breakdown.completeness_score, 40),
+          ok: emptyCells === 0,
           good: "No empty cells",
-          bad: "Some cells are still empty",
+          bad: `${emptyCells.toLocaleString()} empty ${emptyCells === 1 ? "cell" : "cells"}`,
         },
         {
           ok: near(breakdown.uniqueness_score, 25),
@@ -75,6 +77,8 @@ export function HealthScoreCard({
         },
       ];
 
+  const needsReview = emptyCells > 0 || checks.some((check) => !check.ok);
+
   return (
     <section
       aria-labelledby="health-score-heading"
@@ -84,14 +88,21 @@ export function HealthScoreCard({
         id="health-score-heading"
         className="text-sm font-medium text-[#6e6e73]"
       >
-        Overall health score
+        Overall health score for the automatic copy
       </h2>
       <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <p className="text-5xl font-semibold tracking-tight text-[#1d1d1f] tabular-nums">
           {after}
           <span className="text-2xl font-medium text-[#86868b]">/100</span>
         </p>
-        <p className={`text-base font-semibold ${textClass}`}>{label}</p>
+        {needsReview ? (
+          <p className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-sm font-semibold text-[var(--warn-ink)]">
+            <CircleAlert className="size-4" aria-hidden="true" />
+            Still needs review{emptyCells > 0 && ` · ${emptyCells.toLocaleString()} ${emptyCells === 1 ? "blank" : "blanks"}`}
+          </p>
+        ) : (
+          <p className={`text-base font-semibold ${textClass}`}>{label}</p>
+        )}
       </div>
       <div
         className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-[#f5f5f7]"
@@ -107,11 +118,11 @@ export function HealthScoreCard({
         />
       </div>
       <p className="mt-3 text-sm text-[#1d1d1f]">
-        {meaning}{" "}
+        {needsReview ? "Check the flagged items before reporting. This score doesn’t verify that every column can be charted." : meaning}{" "}
         <span className="text-[#6e6e73]">
           {after > before
             ? `Up from ${before} before cleaning.`
-            : "It was already in good shape."}
+            : `Before cleaning, the score was ${before}.`}
         </span>
       </p>
 

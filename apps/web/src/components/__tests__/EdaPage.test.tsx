@@ -386,10 +386,19 @@ describe("Explore Insights page", () => {
   it("walks through findings one at a time with a picture of the data", async () => {
     const report = {
       ...CLEANED_REPORT,
+      categorical_analysis: [
+        ...CLEANED_REPORT.categorical_analysis,
+        { ...MOCK_EDA_V1.categorical_analysis[0], column: "Order ID", cardinality_level: "identifier_like", mode_count: 1 },
+      ],
       executive_summary: {
         ...CLEANED_REPORT.executive_summary,
         key_findings: [
           ...CLEANED_REPORT.executive_summary.key_findings,
+          {
+            ...CLEANED_REPORT.executive_summary.key_findings[0],
+            id: "finding-cat-Order ID",
+            headline: "Most common 'Order ID' is 'OD1'",
+          },
           {
             id: "finding-cat-product",
             category: "trend" as const,
@@ -407,6 +416,7 @@ describe("Explore Insights page", () => {
 
     const tabs = await screen.findAllByRole("tab", { name: /units and revenue|Most common 'product'/i });
     expect(tabs).toHaveLength(2);
+    expect(screen.queryByText(/Most common 'Order ID'/)).not.toBeInTheDocument();
     expect(tabs[0]).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("1 of 2")).toBeInTheDocument();
     expect(screen.getByText("1 of 2 read")).toBeInTheDocument();

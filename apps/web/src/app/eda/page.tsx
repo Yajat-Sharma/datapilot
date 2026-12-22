@@ -23,6 +23,7 @@ import {
 } from "@/lib/api";
 import { DetailedNotes, InsightsSummary } from "@/components/eda/InsightsSummary";
 import { getLatestDatasetId } from "@/lib/recentAnalyses";
+import { presentSummary } from "@/lib/insightPresentation";
 import type { EdaReportResponse } from "@/types/eda";
 import { FileTypeIcon } from "@/components/FileTypeIcon";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -136,6 +137,7 @@ function EdaWorkspace() {
   }, [queryDatasetId, source]);
 
   const filenameParts = edaReport ? splitFilename(edaReport.overview.filename) : null;
+  const visibleSummary = edaReport && presentSummary(edaReport);
 
   return (
     <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
@@ -241,12 +243,12 @@ function EdaWorkspace() {
           </section>
         )}
 
-        {!isLoading && edaReport && (
+        {!isLoading && edaReport && visibleSummary && (
           <div className="mt-8 space-y-6">
             <InsightsSummary
               datasetId={edaReport.overview.dataset_id}
               overview={edaReport.overview}
-              summary={edaReport.executive_summary}
+              summary={visibleSummary}
               numericAnalysis={edaReport.numeric_analysis}
               categoricalAnalysis={edaReport.categorical_analysis}
               correlations={edaReport.correlations}
@@ -336,7 +338,7 @@ function EdaWorkspace() {
                     )}
                   </div>
 
-                  <DetailedNotes summary={edaReport.executive_summary} />
+                  <DetailedNotes summary={visibleSummary} />
 
                   <RelationshipsSection
                     datasetId={edaReport.overview.dataset_id}

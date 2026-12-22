@@ -44,15 +44,17 @@ async function readCsvSliceText(file: File): Promise<string> {
 
 const CSV_DELIMITER_CANDIDATES = [",", ";", "\t", "|"] as const;
 
-/** Mirrors the API's sniffing: the delimiter whose rows most often match the header's width. */
+/** Find the first table row even when a report title appears above the header. */
 function detectCsvDelimiter(text: string): string {
   let best = ",";
   let bestScore: [number, number] = [0, 0];
   for (const candidate of CSV_DELIMITER_CANDIDATES) {
     const rows = splitCsvRows(text, candidate, 50);
-    if (rows.length === 0 || rows[0].length < 2) continue;
-    const width = rows[0].length;
-    const consistency = rows.filter((r) => r.length === width).length / rows.length;
+    const headerIndex = rows.findIndex((row) => row.length >= 2);
+    if (headerIndex < 0) continue;
+    const width = rows[headerIndex].length;
+    const tableRows = rows.slice(headerIndex);
+    const consistency = tableRows.filter((r) => r.length === width).length / tableRows.length;
     if (consistency > bestScore[0] || (consistency === bestScore[0] && width > bestScore[1])) {
       best = candidate;
       bestScore = [consistency, width];
@@ -62,7 +64,9 @@ function detectCsvDelimiter(text: string): string {
 }
 
 function parseCsvPreviewRows(text: string, maxRows = 7): string[][] {
-  return splitCsvRows(text, detectCsvDelimiter(text), maxRows);
+  const rows = splitCsvRows(text, detectCsvDelimiter(text), maxRows + 20);
+  const headerIndex = rows.findIndex((row) => row.length >= 2);
+  return (headerIndex >= 0 ? rows.slice(headerIndex) : rows).slice(0, maxRows);
 }
 
 function splitCsvRows(text: string, delimiter: string, maxRows: number): string[][] {

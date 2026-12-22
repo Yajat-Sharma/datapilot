@@ -11,14 +11,11 @@ function plural(count: number, one: string, many: string): string {
   return `${count.toLocaleString()} ${count === 1 ? one : many}`;
 }
 
-/** One plain-English line for what changed, e.g. "Removed 1 repeated row · Filled 2 empty cells". */
+/** Describe only changes the aggregate diff can establish. Fewer blanks may mean rows were removed. */
 export function summarizeChanges(diff: CleaningDiffSummary): string[] {
   const parts: string[] = [];
-  const blanksFilled = Math.max(0, diff.missing_cells_before - diff.missing_cells_after);
-  const otherCells = Math.max(0, diff.cells_changed - blanksFilled);
   if (diff.rows_removed > 0) parts.push(`Removed ${plural(diff.rows_removed, "repeated row", "repeated rows")}`);
-  if (blanksFilled > 0) parts.push(`Filled ${plural(blanksFilled, "empty cell", "empty cells")}`);
-  if (otherCells > 0) parts.push(`Tidied ${plural(otherCells, "value", "values")}`);
+  if (diff.cells_changed > 0) parts.push(`${plural(diff.cells_changed, "cell edit", "cell edits")} across all steps`);
   if (diff.columns_removed > 0)
     parts.push(`Removed ${plural(diff.columns_removed, "column", "columns")}`);
   return parts;

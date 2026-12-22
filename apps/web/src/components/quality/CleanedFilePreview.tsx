@@ -162,11 +162,11 @@ export function CleanedFilePreview({ datasetId, which, fileLabel, fixes = [] }: 
           // A click on the dimmed backdrop (the dialog itself, outside its panel) closes it.
           if (event.target === dialogRef.current) closePreview();
         }}
-        className="cleaned-preview-dialog m-auto w-[min(72rem,calc(100vw-2rem))] max-w-none rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-0 text-[var(--ink-primary)] shadow-2xl backdrop:bg-black/50"
+        className="cleaned-preview-dialog m-auto w-full max-w-none max-h-dvh overflow-hidden border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-0 text-[var(--ink-primary)] shadow-2xl backdrop:bg-black/50 sm:w-[min(72rem,calc(100vw-2rem))] sm:rounded-3xl"
       >
         {open && (
-          <div className="flex max-h-[calc(100dvh-4rem)] flex-col">
-            <div className="flex items-start justify-between gap-4 border-b border-[var(--border-hairline)] px-5 py-4 sm:px-6">
+          <div className="preview-panel">
+            <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] px-5 py-4 sm:px-6">
               <div className="min-w-0">
                 <h2 id={titleId} className="truncate text-lg font-semibold tracking-tight">
                   {fileLabel}
@@ -174,7 +174,7 @@ export function CleanedFilePreview({ datasetId, which, fileLabel, fixes = [] }: 
                 <p className="mt-0.5 text-sm text-[var(--ink-secondary)]">
                   {totalRows === null
                     ? "Loading…"
-                    : `${totalRows.toLocaleString()} rows · ${columns.length.toLocaleString()} columns · exactly what you'll download`}
+                    : `${totalRows.toLocaleString()} rows · ${columns.length.toLocaleString()} columns`}
                 </p>
               </div>
               <button
@@ -188,7 +188,7 @@ export function CleanedFilePreview({ datasetId, which, fileLabel, fixes = [] }: 
             </div>
 
             {fixes.length > 0 && (
-              <details className="border-b border-[var(--border-hairline)] px-5 py-3 text-sm sm:px-6">
+              <details className="shrink-0 border-b border-[var(--border-hairline)] px-5 py-3 text-sm sm:max-h-[22dvh] sm:overflow-y-auto sm:px-6">
                 <summary className="cursor-pointer font-medium">What we fixed ({fixes.length})</summary>
                 <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-[var(--ink-secondary)]">
                   {fixes.map((fix, i) => (
@@ -242,7 +242,31 @@ export function CleanedFilePreview({ datasetId, which, fileLabel, fixes = [] }: 
               )}
             </div>
 
-            <div className="min-h-40 flex-1 overflow-auto">
+            {columns.length > 0 && (
+              <div className="flex items-center gap-2 px-5 py-2 text-sm sm:hidden">
+                <label htmlFor={`preview-sort-${which}`}>Sort by</label>
+                <select
+                  id={`preview-sort-${which}`}
+                  className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2"
+                  value={sort?.column ?? ""}
+                  onChange={(event) => setSort(event.target.value ? { column: event.target.value, dir: "asc" } : null)}
+                >
+                  <option value="">File order</option>
+                  {columns.map((column) => <option key={column}>{column}</option>)}
+                </select>
+                {sort && (
+                  <button
+                    type="button"
+                    className="inline-flex size-10 items-center justify-center rounded-xl border border-[var(--border-hairline)]"
+                    aria-label={sort.dir === "asc" ? "Sort descending" : "Sort ascending"}
+                    onClick={() => setSort({ ...sort, dir: sort.dir === "asc" ? "desc" : "asc" })}
+                  >
+                    {sort.dir === "asc" ? <ArrowUp className="size-4" /> : <ArrowDown className="size-4" />}
+                  </button>
+                )}
+              </div>
+            )}
+            <div className="preview-rows">
               {rows.length > 0 && (
                 <table className="csv-preview-table w-full text-left text-xs">
                   <thead className="sticky top-0 z-10">
@@ -282,12 +306,14 @@ export function CleanedFilePreview({ datasetId, which, fileLabel, fixes = [] }: 
                       const rowNumber = rowNumbers[i] ?? i + 1;
                       return (
                         <tr key={`${rowNumber}-${i}`}>
-                          <td className="px-3 py-1.5 text-right tabular-nums text-[var(--ink-tertiary)]">{rowNumber}</td>
+                          <th scope="row" className="tabular-nums">
+                            <span className="sm:hidden">Row </span>{rowNumber}
+                          </th>
                           {columns.map((col) => {
                             if (!Object.prototype.hasOwnProperty.call(rowChanges, col)) {
                               return (
-                                <td key={col} className="whitespace-nowrap px-3 py-1.5">
-                                  {formatCell(row[col])}
+                                <td key={col} data-label={col} className="whitespace-nowrap px-3 py-1.5">
+                                  <span>{formatCell(row[col]) || <em className="text-[var(--ink-secondary)]">(blank)</em>}</span>
                                 </td>
                               );
                             }
@@ -296,21 +322,21 @@ export function CleanedFilePreview({ datasetId, which, fileLabel, fixes = [] }: 
                             return (
                               <td
                                 key={col}
+                                data-label={col}
                                 data-changed="true"
                                 title={`Was: ${before === "" ? "(blank)" : before}`}
                                 className="whitespace-nowrap bg-[var(--accent-soft)] px-3 py-1.5"
                               >
-                                <span className="visually-hidden">Changed from </span>
-                                <del className="text-[var(--ink-tertiary)]">
-                                  {before === "" ? <em className="not-italic">(blank)</em> : before}
-                                </del>
-                                <span aria-hidden="true" className="px-1 text-[var(--ink-tertiary)]">
-                                  →
+                                <span>
+                                  <span className="visually-hidden">Changed from </span>
+                                  <del className="text-[var(--ink-secondary)]">{before || "(blank)"}</del>
+                                  <span aria-hidden="true" className="px-1 text-[var(--ink-tertiary)]">→</span>
+                                  <span className="visually-hidden"> to </span>
+                                  <ins className="font-medium no-underline">{after || "(blank)"}</ins>
+                                  {before !== after && before.trim() === after && (
+                                    <small className="block text-[var(--accent-ink)]">Extra spaces removed</small>
+                                  )}
                                 </span>
-                                <span className="visually-hidden"> to </span>
-                                <ins className="font-medium no-underline">
-                                  {after === "" ? <em className="not-italic">(blank)</em> : after}
-                                </ins>
                               </td>
                             );
                           })}

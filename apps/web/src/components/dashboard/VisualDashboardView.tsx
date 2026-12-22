@@ -6,6 +6,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { ArrowRight, Link2, Table2 } from "lucide-react";
 import { fetchDatasetGroupBy, type EdaSource } from "@/lib/api";
 import { DashboardReview } from "@/components/dashboard/DashboardReview";
+import { presentHeadlineMetric } from "@/lib/insightPresentation";
 import type {
   CategoricalEdaSummary,
   EdaReportResponse,
@@ -26,7 +27,7 @@ const ACCENT_SOFT = "rgba(0, 113, 227, 0.32)";
 const MEASURE_LABEL: Record<Measure, string> = {
   total: "Total",
   average: "Average",
-  count: "Rows",
+  count: "Nonblank rows",
 };
 
 function formatNumber(value: number | null | undefined): string {
@@ -195,7 +196,10 @@ export function VisualDashboardView({ report, source }: VisualDashboardViewProps
     relationships.groupby_summaries[0]?.metric_column ??
     numbers[0]?.column ??
     "";
+  const orderDiscount = numbers.length === 1 && /discount/i.test(defaultNumber) &&
+    categorical_analysis.some((column) => /\border[\s_-]*id\b/i.test(column.column));
   const defaultGroup =
+    (orderDiscount ? groups.find((group) => /\border[\s_-]*status\b/i.test(group.column))?.column : null) ??
     relationships.groupby_summaries.find((g) => g.metric_column === defaultNumber)?.group_column ??
     relationships.groupby_summaries[0]?.group_column ??
     groups[0]?.column ??
@@ -203,7 +207,9 @@ export function VisualDashboardView({ report, source }: VisualDashboardViewProps
 
   const [numberCol, setNumberCol] = useState(defaultNumber);
   const [groupCol, setGroupCol] = useState(defaultGroup);
-  const [measure, setMeasure] = useState<Measure>("total");
+  const [measure, setMeasure] = useState<Measure>(
+    numbers.length === 1 && /discount|percent|rate/i.test(defaultNumber) ? "average" : "total"
+  );
   const [showTable, setShowTable] = useState(false);
   const [fetched, setFetched] = useState<Record<string, GroupByResult>>({});
   const [loadingKey, setLoadingKey] = useState<string | null>(null);
@@ -265,7 +271,7 @@ export function VisualDashboardView({ report, source }: VisualDashboardViewProps
 
   const kpis =
     exec.headline_metrics.length > 0
-      ? exec.headline_metrics.slice(0, 4).map((m) => ({ id: m.id, label: m.label, value: m.value_formatted, context: m.context }))
+      ? exec.headline_metrics.slice(0, 4).map(presentHeadlineMetric).map((m) => ({ id: m.id, label: m.label, value: m.value_formatted, context: m.context }))
       : [
           { id: "rows", label: "Rows", value: overview.row_count.toLocaleString(), context: "In this file" },
           { id: "cols", label: "Columns", value: String(overview.column_count), context: "In this file" },
@@ -275,9 +281,12 @@ export function VisualDashboardView({ report, source }: VisualDashboardViewProps
     typeof source === "number" ? `&version=${source}` : ""
   }`;
   const canCompare = numbers.length > 0 && groups.length > 0;
+  const textAmount = categorical_analysis.find((column) =>
+    /(?:^|[\s_-])(?:amount|revenue|sales|price)(?:$|[\s_(-])/i.test(column.column)
+  );
   const isLoadingComparison = loadingKey === comparisonKey && !comparison;
   const heroTitle =
-    measure === "count" ? `Rows by ${groupCol}` : `${MEASURE_LABEL[measure]} ${numberCol} by ${groupCol}`;
+    measure === "count" ? `Rows with ${numberCol} by ${groupCol}` : `${MEASURE_LABEL[measure]} ${numberCol} by ${groupCol}`;
 
   return (
     <div className="space-y-5">
@@ -297,6 +306,11 @@ export function VisualDashboardView({ report, source }: VisualDashboardViewProps
       {canCompare && (
         <>
           {/* One control row for the charts below it. */}
+          {numbers.length === 1 && textAmount && (
+            <p className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+              DataPilot reads {textAmount.column} as a category. Only {numbers[0].column} is available for numeric comparisons.
+            </p>
+          )}
           <div
             role="group"
             aria-label="Chart settings"
@@ -365,7 +379,7 @@ export function VisualDashboardView({ report, source }: VisualDashboardViewProps
                     <thead>
                       <tr className="border-b border-black/8 text-left text-xs text-[#6e6e73]">
                         <th className="py-2 font-medium">{groupCol}</th>
-                        <th className="py-2 text-right font-medium">Rows</th>
+                        <th className="py-2 text-right font-medium">Rows with a value</th>
                         <th className="py-2 text-right font-medium">Average</th>
                         <th className="py-2 text-right font-medium">Total</th>
                       </tr>
@@ -384,7 +398,7 @@ export function VisualDashboardView({ report, source }: VisualDashboardViewProps
                 ) : (
                   <RankedBars
                     rows={rankedRows}
-                    valueLabel={measure === "count" ? "rows" : `${MEASURE_LABEL[measure].toLowerCase()} ${numberCol}`}
+                    valueLabel={measure === "count" ? "rows with a value" : `${MEASURE_LABEL[measure].toLowerCase()} ${numberCol}`}
                     caption={heroTitle}
                   />
                 )}
@@ -398,7 +412,7 @@ export function VisualDashboardView({ report, source }: VisualDashboardViewProps
                   <p className="mt-2 text-sm leading-relaxed text-[#424245]">
                     {measure === "average"
                       ? `Highest average ${numberCol}: ${formatNumber(leader.value)}.`
-                      : `${formatNumber(leader.value)} ${measure === "count" ? "rows" : numberCol}${
+                      : `${formatNumber(leader.value)} ${measure === "count" ? "rows with a value" : numberCol}${
                           leaderShare !== null ? `, which is ${leaderShare.toFixed(0)}% of the total` : ""
                         }.`}
                   </p>
