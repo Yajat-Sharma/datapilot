@@ -9,6 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -64,6 +65,14 @@ def test_semicolon_file_with_a_title_and_a_german_total() -> None:
     assert body["columns"] == ["Artikelnr", "Bezeichnung", "Menge", "Einzelpreis"]
     assert body["row_count"] == 3
     assert body["preview_rows"][2]["Einzelpreis"] == 2.35
+
+
+@pytest.mark.parametrize("title", ["", "Preisliste Dezember 2026\n"])
+def test_two_column_german_file_is_not_split_at_the_decimal_commas(title: str) -> None:
+    """Every "12,50" also splits into two parts at the comma, which must not hide the real header."""
+    body = _upload("preise.csv", f"{title}Artikel;Preis\nStuhl;12,50\nTisch;99,00\n".encode())
+    assert body["columns"] == ["Artikel", "Preis"]
+    assert [row["Preis"] for row in body["preview_rows"]] == [12.5, 99.0]
 
 
 def test_an_ordinary_csv_is_read_exactly_as_before() -> None:

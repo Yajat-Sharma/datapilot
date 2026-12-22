@@ -129,13 +129,15 @@ def detect_delimiter(sample: str) -> str:
             continue
         if truncated and len(rows) > 2:
             rows = rows[:-1]  # the last row may be cut off by the sample limit
-        # A one-cell report title above the table says nothing about the delimiter.
+        # Skip one-cell report titles to reach the header, but still count them as rows this
+        # candidate does not split: in "Item;Price" / "Chair;12,50" the comma would otherwise tie.
+        total = len(rows)
         while len(rows) > 1 and sum(1 for cell in rows[0] if cell.strip()) <= 1:
             rows = rows[1:]
         if not rows or len(rows[0]) < 2:
             continue
         width = len(rows[0])
-        consistency = sum(1 for row in rows if len(row) == width) / len(rows)
+        consistency = sum(1 for row in rows if len(row) == width) / total
         score = (consistency, width)
         if score > best_score:
             best, best_score = candidate, score
