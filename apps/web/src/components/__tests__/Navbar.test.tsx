@@ -27,10 +27,10 @@ describe("Navbar", () => {
 
     const steps = screen.getByRole("navigation", { name: "Steps" });
     const links = Array.from(steps.querySelectorAll("a")).map((a) => a.textContent);
-    // Steps before the current one show a tick instead of a number; every step keeps its name.
+    // Only the file is confirmed. Jumping to Insights must not tick Clean.
     expect(links).toEqual([
       "Your file, step 1 of 4",
-      "Clean, step 2 of 4",
+      "2Clean, step 2 of 4",
       "3Insights, step 3 of 4",
       "4Dashboard, step 4 of 4",
     ]);

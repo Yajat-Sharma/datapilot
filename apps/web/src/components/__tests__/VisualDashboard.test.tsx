@@ -193,7 +193,7 @@ describe("Dashboard page", () => {
 
     expect(await screen.findByText("Total (revenue)", {}, { timeout: 10000 })).toBeInTheDocument();
     expect(fetchSpy.mock.calls.some((c) => String(c[0]).includes("/eda?cleaned=true"))).toBe(true);
-    expect(screen.getByText("Cleaned file")).toBeInTheDocument();
+    expect(screen.getByText("Automatic copy")).toBeInTheDocument();
 
     // Totals are average × rows, ranked highest first: North 120, South 180 → South leads.
     const hero = screen.getByRole("region", { name: "Total revenue by region" });
@@ -212,6 +212,11 @@ describe("Dashboard page", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Show table" }));
     expect(within(averages).getByRole("table")).toHaveTextContent("North");
+    fireEvent.click(screen.getByRole("radio", { name: "Nonblank rows" }));
+    expect(screen.getAllByRole("row")[1]).toHaveTextContent("North");
+    fireEvent.click(screen.getByRole("radio", { name: "Average" }));
+    expect(screen.getAllByRole("row")[1]).toHaveTextContent("South");
+    expect(screen.getByRole("columnheader", { name: "Avg" })).toHaveAttribute("aria-sort", "descending");
 
     expect(screen.getByRole("link", { name: /Open Insights/ })).toHaveAttribute("href", "/eda?datasetId=ds-dash");
     expect(screen.queryByText(/v0/)).not.toBeInTheDocument();

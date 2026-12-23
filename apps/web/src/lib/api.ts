@@ -144,12 +144,15 @@ export async function fetchHealth(signal?: AbortSignal): Promise<HealthResponse>
   return parseApiResponse<HealthResponse>(response, "Backend health check failed");
 }
 
+/** The backend leaves out rows that look like totals unless `keepTotalRows` says the user kept them. */
 export async function uploadCsvFile(
   file: File,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  keepTotalRows = false
 ): Promise<UploadPreviewResponse> {
   const formData = new FormData();
   formData.append("file", file);
+  if (keepTotalRows) formData.append("keep_total_rows", "true");
 
   const response = await authedFetch(`${API_BASE_URL}/api/upload`, {
     method: "POST",
@@ -233,6 +236,14 @@ export async function uploadPdfFile(
   });
 
   return parseApiResponse<PdfUploadResponse>(response, "PDF extraction failed");
+}
+
+/** Snapshot zero is used only for an in-memory round trip, never a user download.
+ * A spreadsheet formula escape here would become part of the reimported data. */
+export async function originalTableCsv(id: string, signal: AbortSignal) {
+  const response = await authedFetch(getExportCsvUrl(id, 0) + "&escape_formulas=false", { signal });
+  if (!response.ok) throw new ApiError("Couldn’t check the extracted rows. Retry or choose another file.");
+  return response.blob();
 }
 
 export type ExportFormat = "csv" | "pdf" | "xlsx";

@@ -77,6 +77,7 @@ describe("Analyze flow: cancel and retry", () => {
     fireEvent.click(screen.getByRole("button", { name: /Analyze my file/i }));
     expect(await screen.findByText(/Reading dataset/i)).toBeInTheDocument();
 
+    await waitFor(() => expect(uploadSignal).toBeDefined());
     fireEvent.click(screen.getByRole("button", { name: /^Cancel$/i }));
 
     expect(uploadSignal?.aborted).toBe(true);
@@ -117,5 +118,20 @@ describe("Analyze flow: cancel and retry", () => {
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/workspace?datasetId=ds-cr-1"));
     expect(uploadCalls).toBe(1);
     expect(stateCalls).toBe(2);
+  });
+  it("blocks a width mismatch before scoring or saving to Recents", async () => {
+    const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = urlOf(input);
+      if (url.endsWith("/health")) return new Response(JSON.stringify(HEALTH));
+      if (url.endsWith("/api/upload")) return new Response(JSON.stringify({ ...UPLOAD, column_count: 1 }));
+      return new Response("{}");
+    });
+    const { container } = render(<HomePage />);
+    stageCsv(container);
+    fireEvent.click(screen.getByRole("button", { name: /Analyze my file/i }));
+    expect(await screen.findByText(/Preview showed .*2 columns.*1 columns/i)).toBeInTheDocument();
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(spy.mock.calls.some(([input]) => urlOf(input).includes("/profile"))).toBe(false);
+    expect(localStorage.length).toBe(0);
   });
 });

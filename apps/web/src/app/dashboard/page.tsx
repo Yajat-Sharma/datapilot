@@ -93,10 +93,10 @@ function DashboardWorkspace() {
   const sourceTag = !edaReport
     ? ""
     : edaReport.overview.is_cleaned_file
-      ? "Cleaned file"
+      ? "Automatic copy"
       : edaReport.overview.version === 0
         ? "Original upload"
-        : "Custom cleaned file";
+        : `Saved version ${edaReport.overview.version}`;
 
   return (
     <div className="min-h-dvh bg-[var(--bg-canvas)] text-[var(--ink-primary)]">

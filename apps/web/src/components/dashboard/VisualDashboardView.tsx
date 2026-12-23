@@ -69,6 +69,9 @@ interface RankedRow {
   label: string;
   value: number;
   detail: string;
+  count: number;
+  mean: number | null;
+  total: number;
 }
 
 /** Ranked horizontal bars: one colour, the leader in full strength, values at the bar ends. */
@@ -84,6 +87,7 @@ function RankedBars({ rows, valueLabel, caption }: { rows: RankedRow[]; valueLab
           <li key={row.label}>
             <button
               type="button"
+              onClick={() => setActive(idx)}
               onMouseEnter={() => setActive(idx)}
               onMouseLeave={() => setActive(null)}
               onFocus={() => setActive(idx)}
@@ -93,6 +97,7 @@ function RankedBars({ rows, valueLabel, caption }: { rows: RankedRow[]; valueLab
             >
               <span className={`truncate text-sm ${idx === 0 ? "font-semibold text-[#1d1d1f]" : "text-[#424245]"}`}>
                 {row.label}
+                <span className="block text-xs font-normal text-[#6e6e73]">{row.count.toLocaleString()} {row.count === 1 ? "value" : "values"}</span>
               </span>
               <span className="relative h-3 rounded-r bg-transparent">
                 <span
@@ -109,7 +114,7 @@ function RankedBars({ rows, valueLabel, caption }: { rows: RankedRow[]; valueLab
         ))}
       </ol>
       <p className="mt-2 min-h-5 px-1.5 text-xs text-[#6e6e73]" aria-live="polite">
-        {shown ? `${shown.label}: ${shown.detail}` : "Point at a bar for more detail."}
+        {shown ? `${shown.label}: ${shown.detail}` : "Tap or hover over a bar for details."}
       </p>
     </div>
   );
@@ -163,7 +168,7 @@ function Select({
   onChange: (value: string) => void;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1">
+    <div className="flex w-full min-w-0 flex-col gap-1 sm:w-auto sm:max-w-full">
       <label htmlFor={id} className="text-[11px] font-medium text-[#6e6e73]">
         {label}
       </label>
@@ -171,7 +176,7 @@ function Select({
         id={id}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-9 min-w-[10rem] rounded-xl border border-black/10 bg-white px-3 text-sm font-medium text-[#1d1d1f] shadow-2xs"
+        className="h-10 min-w-0 max-w-full rounded-xl border border-black/10 bg-white px-3 text-sm font-medium text-[#1d1d1f] shadow-2xs"
       >
         {options.map((opt) => (
           <option key={opt} value={opt}>
@@ -208,7 +213,8 @@ export function VisualDashboardView({ report, source }: VisualDashboardViewProps
   const [numberCol, setNumberCol] = useState(defaultNumber);
   const [groupCol, setGroupCol] = useState(defaultGroup);
   const [measure, setMeasure] = useState<Measure>(
-    numbers.length === 1 && /discount|percent|rate/i.test(defaultNumber) ? "average" : "total"
+    /\b(rating|satisfaction|satisfied)\b|\b1\s*[-–]\s*5\b/i.test(defaultNumber) ||
+      (numbers.length === 1 && /discount|percent|rate/i.test(defaultNumber)) ? "average" : "total"
   );
   const [showTable, setShowTable] = useState(false);
   const [fetched, setFetched] = useState<Record<string, GroupByResult>>({});
@@ -255,13 +261,20 @@ export function VisualDashboardView({ report, source }: VisualDashboardViewProps
         const value = measure === "total" ? total : measure === "average" ? (g.mean ?? 0) : g.count;
         return {
           label: g.group_value,
+          count: g.count,
+          mean: g.mean,
+          total,
           value,
-          detail: `${g.count.toLocaleString()} rows · average ${formatNumber(g.mean)} · total ${formatNumber(total)}`,
+          detail: `${g.count.toLocaleString()} nonblank · average ${formatNumber(g.mean)} · total ${formatNumber(total)}`,
         };
       })
       .sort((a, b) => b.value - a.value);
   }, [comparison, measure]);
 
+  // Only call out missing groups when the API returned the entire comparison.
+  const unscored = comparison && comparison.groups.length === comparison.total_groups
+    ? selectedGroup?.frequencies.filter((f) => !comparison.groups.some((g) => g.group_value === f.value))
+    : [];
   const grandTotal = rankedRows.reduce((sum, r) => sum + r.value, 0);
   const leader = rankedRows[0];
   const leaderShare = leader && grandTotal > 0 && measure !== "average" ? (leader.value / grandTotal) * 100 : null;
@@ -292,7 +305,7 @@ export function VisualDashboardView({ report, source }: VisualDashboardViewProps
     <div className="space-y-5">
       {/* Headline numbers */}
       <section aria-label="Key numbers">
-        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4 [&>*:last-child:nth-child(odd)]:col-span-2 lg:[&>*:last-child:nth-child(odd)]:col-span-1">
           {kpis.map((kpi) => (
             <div key={kpi.id} className="rounded-3xl border border-black/8 bg-white p-5 shadow-[var(--shadow-card)]">
               <dt className="text-xs font-medium text-[#6e6e73]">{kpi.label}</dt>
@@ -306,10 +319,14 @@ export function VisualDashboardView({ report, source }: VisualDashboardViewProps
       {canCompare && (
         <>
           {/* One control row for the charts below it. */}
-          {numbers.length === 1 && textAmount && (
-            <p className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-              DataPilot reads {textAmount.column} as a category. Only {numbers[0].column} is available for numeric comparisons.
-            </p>
+          {textAmount && (
+            <details className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+              <summary className="cursor-pointer font-medium">
+                {textAmount.column} is stored as text. Review values before comparing amounts.
+              </summary>
+              <p className="mt-2 break-words">Examples from this column · {textAmount.frequencies.slice(0, 5).map((f) => f.value).join(" · ")}</p>
+              <p className="mt-2">Check currency symbols, parentheses and decimal separators. Use a consistent number format in your spreadsheet, then <a href="/" className="font-semibold underline">upload the corrected copy</a>.</p>
+            </details>
           )}
           <div
             role="group"
@@ -375,22 +392,23 @@ export function VisualDashboardView({ report, source }: VisualDashboardViewProps
                 ) : rankedRows.length === 0 ? (
                   <p className="text-sm text-[#6e6e73]">{isLoadingComparison ? "Building the comparison…" : "No groups to compare."}</p>
                 ) : showTable ? (
-                  <table className="w-full text-sm">
+                  <table className="w-full table-fixed text-sm [overflow-wrap:anywhere] [&_td]:px-1 [&_th]:px-1">
+                    <caption className="pb-2 text-left text-xs text-[#6e6e73]">Count includes only rows with a value.</caption>
                     <thead>
                       <tr className="border-b border-black/8 text-left text-xs text-[#6e6e73]">
-                        <th className="py-2 font-medium">{groupCol}</th>
-                        <th className="py-2 text-right font-medium">Rows with a value</th>
-                        <th className="py-2 text-right font-medium">Average</th>
-                        <th className="py-2 text-right font-medium">Total</th>
+                        <th className="w-[37%] py-2 font-medium">{groupCol}</th>
+                        <th className="py-2 text-right font-medium" aria-sort={measure === "count" ? "descending" : undefined}>Count</th>
+                        <th className="py-2 text-right font-medium" aria-sort={measure === "average" ? "descending" : undefined}><abbr title="Average" className="no-underline">Avg</abbr></th>
+                        <th className="py-2 text-right font-medium" aria-sort={measure === "total" ? "descending" : undefined}>Total</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {comparison!.groups.map((g) => (
-                        <tr key={g.group_value} className="border-b border-black/5 last:border-0">
-                          <td className="py-2 text-[#1d1d1f]">{g.group_value}</td>
+                      {rankedRows.map((g) => (
+                        <tr key={g.label} className="border-b border-black/5 last:border-0">
+                          <td className="py-2 text-[#1d1d1f]">{g.label}</td>
                           <td className="py-2 text-right tabular-nums">{g.count.toLocaleString()}</td>
                           <td className="py-2 text-right tabular-nums">{formatNumber(g.mean)}</td>
-                          <td className="py-2 text-right tabular-nums">{formatNumber((g.mean ?? 0) * g.count)}</td>
+                          <td className="py-2 text-right tabular-nums">{formatNumber(g.total)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -403,6 +421,9 @@ export function VisualDashboardView({ report, source }: VisualDashboardViewProps
                   />
                 )}
               </div>
+              {!!unscored?.length && (
+                <p className="mt-3 break-words text-xs text-[#6e6e73]">No values in this comparison for {unscored.map((f) => f.value).join(", ")}.</p>
+              )}
             </Card>
 
             <Card labelId="dash-leader-heading" title={`Top ${groupCol}`} subtitle="Who leads on the chart">
@@ -416,6 +437,11 @@ export function VisualDashboardView({ report, source }: VisualDashboardViewProps
                           leaderShare !== null ? `, which is ${leaderShare.toFixed(0)}% of the total` : ""
                         }.`}
                   </p>
+                  {measure === "average" && (
+                    <p className="mt-2 text-sm text-[#6e6e73]">
+                      {leader.count === 1 ? "Based on just one value. Review the group before drawing conclusions." : `Based on ${leader.count.toLocaleString()} values.`}
+                    </p>
+                  )}
                   {leaderShare !== null && (
                     <div
                       className="mt-4 h-2.5 overflow-hidden rounded-full bg-[#f5f5f7]"

@@ -29,86 +29,7 @@ export function pdfTableLabel(table: PdfTableInfo): string {
 }
 import { formatBytes, splitFilename } from "@/lib/api";
 
-async function readCsvSliceText(file: File): Promise<string> {
-  const chunk = file.slice(0, 32768);
-  if (typeof chunk.text === "function") {
-    return chunk.text();
-  }
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result ?? ""));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsText(chunk);
-  });
-}
-
-const CSV_DELIMITER_CANDIDATES = [",", ";", "\t", "|"] as const;
-
-/** Find the first table row even when a report title appears above the header. */
-function detectCsvDelimiter(text: string): string {
-  let best = ",";
-  let bestScore: [number, number] = [0, 0];
-  for (const candidate of CSV_DELIMITER_CANDIDATES) {
-    const rows = splitCsvRows(text, candidate, 50);
-    const headerIndex = rows.findIndex((row) => row.length >= 2);
-    if (headerIndex < 0) continue;
-    const width = rows[headerIndex].length;
-    const tableRows = rows.slice(headerIndex);
-    const consistency = tableRows.filter((r) => r.length === width).length / tableRows.length;
-    if (consistency > bestScore[0] || (consistency === bestScore[0] && width > bestScore[1])) {
-      best = candidate;
-      bestScore = [consistency, width];
-    }
-  }
-  return best;
-}
-
-function parseCsvPreviewRows(text: string, maxRows = 7): string[][] {
-  const rows = splitCsvRows(text, detectCsvDelimiter(text), maxRows + 20);
-  const headerIndex = rows.findIndex((row) => row.length >= 2);
-  return (headerIndex >= 0 ? rows.slice(headerIndex) : rows).slice(0, maxRows);
-}
-
-function splitCsvRows(text: string, delimiter: string, maxRows: number): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = "";
-  let inQuotes = false;
-
-  for (let i = 0; i < text.length; i += 1) {
-    const ch = text[i];
-    if (inQuotes) {
-      if (ch === '"' && text[i + 1] === '"') {
-        cell += '"';
-        i += 1;
-      } else if (ch === '"') {
-        inQuotes = false;
-      } else {
-        cell += ch;
-      }
-    } else if (ch === '"') {
-      inQuotes = true;
-    } else if (ch === delimiter) {
-      row.push(cell);
-      cell = "";
-    } else if (ch === "\n" || ch === "\r") {
-      if (ch === "\r" && text[i + 1] === "\n") i += 1;
-      row.push(cell);
-      if (row.some((v) => v.length > 0)) rows.push(row);
-      if (rows.length >= maxRows) return rows;
-      row = [];
-      cell = "";
-    } else {
-      cell += ch;
-    }
-  }
-
-  if (cell.length > 0 || row.length > 0) {
-    row.push(cell);
-    if (row.some((v) => v.length > 0)) rows.push(row);
-  }
-  return rows;
-}
+import { readCsvSliceText, parseCsvPreviewRows } from "@/lib/importReview";
 
 interface FileIntakeStageProps {
   maxUploadMb: number;
@@ -120,6 +41,7 @@ interface FileIntakeStageProps {
   onSelectFile: (file: File | null) => void;
   onClearError: () => void;
   onAnalyze: () => void;
+  onSample?: () => void;
   /** Excel only: the workbook's visible sheets (null until listed). */
   excelSheets?: ExcelSheetInfo[] | null;
   selectedSheet?: string | null;
@@ -144,6 +66,7 @@ export function FileIntakeStage({
   onSelectFile,
   onClearError,
   onAnalyze,
+  onSample,
   excelSheets = null,
   selectedSheet = null,
   sheetsLoading = false,
@@ -324,7 +247,7 @@ export function FileIntakeStage({
               {isDragging ? "Drop it to get started" : "Drop a CSV, Excel or PDF file here"}
             </p>
             <p className="mt-1 text-sm text-[var(--ink-secondary)]">
-              or pick one from your computer
+              or pick one from your device
             </p>
 
             <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
@@ -336,6 +259,13 @@ export function FileIntakeStage({
                 <FolderOpen className="size-4" aria-hidden="true" />
                 <span>Browse files</span>
               </button>
+              {onSample && (
+                <button type="button" onClick={onSample}
+                  className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-2 text-sm font-medium text-[var(--accent-ink)] hover:bg-[var(--accent-soft)]">
+                  <FileSpreadsheet className="size-4" aria-hidden="true" />
+                  Try sample data
+                </button>
+              )}
             </div>
 
             {onImportSheetLink && (

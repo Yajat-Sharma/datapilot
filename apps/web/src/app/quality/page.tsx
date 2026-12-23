@@ -355,8 +355,8 @@ function QualityWorkspace() {
               <>
                 <CleanedFileCard
                   headingId="cleaned-file-heading"
-                  title="Download a cleaned copy"
-                  subtitle="This copy includes all safe fixes for your original upload. Downloading it leaves your workspace unchanged."
+                  title="Download a cleaned copy · Automatic"
+                  subtitle="Includes all safe fixes, even unchecked ones. Downloading it leaves your workspace unchanged."
                   note={describeLeftBlank(autoClean.diff.missing_cells_after, datasetState.profile.columns)}
                   downloadHref={getAutoCleanExportUrl(datasetState.dataset_id, fileFormat)}
                   downloadLabel={`Download cleaned ${formatLabel}`}
@@ -380,6 +380,7 @@ function QualityWorkspace() {
                   history={datasetState.history}
                   isBusy={isBusy}
                   onApply={handleApplySafeFixes}
+                  onUndo={datasetState.can_undo ? handleUndo : undefined}
                   skippedSteps={skippedFixSteps}
                   error={applyFixesError}
                 />
@@ -440,7 +441,7 @@ function QualityWorkspace() {
               <CleanedFileCard
                 headingId="custom-file-heading"
                 tone="secondary"
-                title="Custom cleaned file"
+                title="Custom cleaned file · Saved version"
                 subtitle={`Download workspace version ${datasetState.current_version} with the fixes you applied.`}
                 downloadHref={getExportCsvUrl(
                   datasetState.dataset_id,

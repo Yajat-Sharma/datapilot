@@ -36,6 +36,7 @@ function datasetResponse(id: string, filename: string) {
 
 /** Answers the follow-up requests every analysis makes after the upload. */
 function followUps(url: string, id: string): Response | null {
+  if (url.includes("/rows?")) return new Response(JSON.stringify({ rows: [{ City: "Paris", Sales: 1 }] }));
   if (url.endsWith(`/api/datasets/${id}`)) return new Response(JSON.stringify({ dataset_id: id }));
   if (url.endsWith("/profile")) return new Response(JSON.stringify({ dataset_id: id }));
   if (url.includes("/eda")) return new Response(JSON.stringify({ overview: { dataset_id: id } }));

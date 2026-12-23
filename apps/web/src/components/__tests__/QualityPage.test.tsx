@@ -375,6 +375,8 @@ describe("Clean My Data page", () => {
     // It is an ordinary version now, so the custom file card and Undo pick it up.
     expect(await screen.findByRole("heading", { name: /Custom cleaned file/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Undo$/i })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Undo these fixes" }));
+    expect(await screen.findByRole("button", { name: /Apply 1 selected fix/i })).toBeEnabled();
   });
 
   it("sorts, searches, filters to changed rows and shows each change as before and after", async () => {

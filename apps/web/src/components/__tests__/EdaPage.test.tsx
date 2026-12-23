@@ -330,7 +330,7 @@ describe("Explore Insights page", () => {
       "href",
       expect.stringContaining("/api/datasets/ds-eda-123/eda/report.docx?cleaned=true")
     );
-    expect(screen.getByText("Cleaned file")).toBeInTheDocument();
+    expect(screen.getByText("Automatic copy")).toBeInTheDocument();
 
     // Insights describe the cleaned file by default.
     expect(fetchSpy.mock.calls.some((call) => String(call[0]).includes("/eda?cleaned=true"))).toBe(true);
@@ -372,9 +372,9 @@ describe("Explore Insights page", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Advanced insights/i }));
     const select = screen.getByLabelText(/Which file to look at/i) as HTMLSelectElement;
     expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
-      "Cleaned file (recommended)",
+      "Automatic copy (all safe fixes)",
       "Original upload (11 rows)",
-      "Custom cleaned file, step 1: Removed 1 duplicate row(s)",
+      "Saved version 1: Removed 1 duplicate row(s)",
     ]);
     fireEvent.change(select, { target: { value: "0" } });
 

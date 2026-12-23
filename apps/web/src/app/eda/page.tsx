@@ -185,10 +185,10 @@ function EdaWorkspace() {
                 </span>
                 <span className="rounded-full bg-[#f0f7ff] px-2.5 py-0.5 text-xs font-medium text-[#0071e3]">
                   {edaReport.overview.is_cleaned_file
-                    ? "Cleaned file"
+                    ? "Automatic copy"
                     : edaReport.overview.version === 0
                     ? "Original upload"
-                    : "Custom cleaned file"}
+                    : `Saved version ${edaReport.overview.version}`}
                 </span>
               </div>
 
@@ -310,12 +310,12 @@ function EdaWorkspace() {
                         }
                         className="mt-1.5 rounded-xl border border-black/10 bg-white px-3 py-2 text-sm text-[#1d1d1f]"
                       >
-                        <option value="cleaned">Cleaned file (recommended)</option>
+                        <option value="cleaned">Automatic copy (all safe fixes)</option>
                         {edaReport.overview.available_versions.map((snap) => (
                           <option key={snap.version} value={snap.version}>
                             {snap.version === 0
                               ? `Original upload (${snap.row_count} rows)`
-                              : `Custom cleaned file, step ${snap.version}: ${snap.label}`}
+                              : `Saved version ${snap.version}: ${snap.label}`}
                           </option>
                         ))}
                       </select>

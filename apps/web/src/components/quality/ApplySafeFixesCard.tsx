@@ -23,6 +23,7 @@ interface ApplySafeFixesCardProps {
   onApply: (skipSteps: number[]) => Promise<void>;
   /** Steps the last apply had to leave out because they no longer fit the file. */
   skippedSteps?: number[];
+  onUndo?: () => void;
   error?: string | null;
 }
 
@@ -37,6 +38,7 @@ export function ApplySafeFixesCard({
   history,
   isBusy,
   onApply,
+  onUndo,
   skippedSteps = [],
   error,
 }: ApplySafeFixesCardProps) {
@@ -96,9 +98,17 @@ export function ApplySafeFixesCard({
                 <CheckCircle2 className="size-4 text-[var(--accent-ink)]" aria-hidden="true" />
                 {applied.label}. Saved as version v{applied.version}.
               </p>
-              <p>
-                You can download your saved version under Custom cleaned file or undo changes under Custom Cleaning.
-              </p>
+              <div className="flex flex-wrap items-center gap-4">
+                <a href="#custom-file-heading" className="font-medium text-[var(--accent-ink)] underline">
+                  Download saved version {currentVersion}
+                </a>
+                {onUndo && applied.version === currentVersion && (
+                  <button type="button" onClick={onUndo} disabled={isBusy}
+                    className="rounded-full border border-[var(--border-strong)] px-4 py-2 font-medium text-[var(--ink-primary)] disabled:opacity-50">
+                    Undo these fixes
+                  </button>
+                )}
+              </div>
               {skippedDescriptions.length > 0 && (
                 <p className="text-[var(--warn-ink)]">
                   Left out because they no longer fit your file: {skippedDescriptions.join("; ")}.

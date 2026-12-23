@@ -32,6 +32,9 @@ export function describeLeftBlank(blankCells: number, columns: ColumnProfile[]):
   const more = names.length > 3 ? ` and ${names.length - 3} more` : "";
   const where = shown ? `, in ${shown}${more}` : "";
   const count = blankCells === 1 ? "1 empty cell left as it is" : `${blankCells.toLocaleString()} empty cells left as they are`;
+  if (names.some((name) => /withdrawal|deposit|debit|credit/i.test(name))) {
+    return `${count}${where}. A blank debit or credit can be normal. Review the preview before filling these cells.`;
+  }
   return `${count}${where}. If they should be 0 or another value you know, fill them under Custom Cleaning below.`;
 }
 
@@ -72,7 +75,7 @@ export function CleanedFileCard({
   fixes,
   columns,
   rows,
-  emptyMessage = "Your file was already clean. Nothing needed fixing.",
+  emptyMessage = "No automatic changes applied.",
   tone = "primary",
   headingId,
   preview,
@@ -94,7 +97,7 @@ export function CleanedFileCard({
         <div className="flex min-w-0 items-start gap-3">
           <CheckCircle2 className="mt-0.5 size-6 shrink-0 text-emerald-600" aria-hidden="true" />
           <div className="min-w-0">
-            <h2 id={headingId} className="text-xl font-semibold tracking-tight text-[#1d1d1f]">
+            <h2 id={headingId} className="scroll-mt-36 text-xl font-semibold tracking-tight text-[#1d1d1f]">
               {title}
             </h2>
             <p className="mt-1 text-sm text-[#6e6e73]">{subtitle}</p>

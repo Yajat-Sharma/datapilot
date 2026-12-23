@@ -184,7 +184,8 @@ export function Navbar({
             <ol className="step-list">
               {steps.map((step, idx) => {
                 const isCurrent = idx === currentStep;
-                const isBefore = currentStep >= 0 && idx < currentStep;
+                // Opening a later view doesn't mean intermediate tasks are complete.
+                const isBefore = idx === 0 && currentStep > 0 && Boolean(activeDatasetId);
                 const state = isCurrent ? "current" : isBefore ? "before" : "after";
                 // Clean, Insights and Dashboard need a file; before one is picked they're shown but inert.
                 const needsFile = idx > 0 && !activeDatasetId && !isCurrent;

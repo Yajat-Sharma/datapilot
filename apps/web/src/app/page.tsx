@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { ImportReview } from "@/components/ImportReview";
+import { inspectCsv, reviewedFile, sampleSurvey, summaryLabel, type ImportCheck } from "@/lib/importReview";
 import { FileIntakeStage } from "@/components/FileIntakeStage";
 import { Navbar, type ApiHealthState } from "@/components/Navbar";
 import {
@@ -14,6 +16,8 @@ import {
   fetchDatasetEda,
   fetchDatasetProfile,
   fetchDatasetState,
+  fetchDatasetRows,
+  originalTableCsv,
   fetchHealth,
   importGoogleSheet,
   listExcelSheets,
@@ -32,7 +36,7 @@ import {
   removeRecentAnalysis,
   saveRecentAnalysis,
 } from "@/lib/recentAnalyses";
-import type { ExcelSheetInfo, PdfTableInfo, RecentAnalysisRecord } from "@/types/upload";
+import type { UploadPreviewResponse, ExcelSheetInfo, PdfTableInfo, RecentAnalysisRecord } from "@/types/upload";
 import { planUploadLimit, useAccount } from "@/lib/account";
 import { SiteFooter } from "@/components/SiteFooter";
 
@@ -100,6 +104,11 @@ export default function HomePage() {
   const [isLaunching, setIsLaunching] = useState<boolean>(false);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [activeStep, setActiveStep] = useState<ProcessingStepKey>("reading");
+  const [review, setReview] = useState<{
+    check: ImportCheck;
+    extracted: boolean;
+    confirm: (excluded: Set<number>) => void;
+  } | null>(null);
   const [processingError, setProcessingError] = useState<string | null>(null);
   const launchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const navTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -124,6 +133,7 @@ export default function HomePage() {
       if (launchTimerRef.current) clearTimeout(launchTimerRef.current);
       if (navTimerRef.current) clearTimeout(navTimerRef.current);
       sheetsRequestRef.current?.abort();
+      abortRef.current?.abort();
     };
   }, []);
 
@@ -284,6 +294,40 @@ export default function HomePage() {
       }, 160);
     };
 
+    const ask = async (check: ImportCheck, extracted = false) => {
+      await waitForLaunch();
+      signal.throwIfAborted();
+      return new Promise<Set<number>>((resolve, reject) => {
+        const abort = () => reject(signal.reason);
+        signal.addEventListener("abort", abort, { once: true });
+        setReview({ check, extracted, confirm: (excluded) => {
+          signal.removeEventListener("abort", abort);
+          setReview(null);
+          resolve(excluded);
+        } });
+      });
+    };
+
+    const checkedUpload = async (check: ImportCheck, excluded: Set<number>) => {
+      const copy = check.headerStart || excluded.size ? reviewedFile(check, excluded) : check.file;
+      const keepTotals = check.candidates.some((row) => !excluded.has(row.row));
+      const result = await uploadCsvFile(copy, signal, keepTotals);
+      const width = check.header.length;
+      const height = check.rows - excluded.size;
+      // The backend may leave out further subtotals the review didn't list; its notes say so.
+      const explained = !keepTotals && result.row_count < height && !!result.notes?.length;
+      if (width && (width !== result.column_count || (excluded.size && height !== result.row_count && !explained))) {
+        if (result.dataset_id) void deleteDataset(result.dataset_id).catch(() => undefined);
+        throw new ApiError(
+          'Preview showed ' + height + ' rows and ' + width + ' columns. The import returned ' +
+          result.row_count + ' rows and ' + result.column_count +
+          ' columns. Check the header and separators in the CSV preview, then choose the corrected file.'
+        );
+      }
+      return result;
+    };
+
+    let pending: (UploadPreviewResponse & { table_name?: string | null }) | null = null;
     try {
       const file = source.kind === "file" ? source.file : null;
       const lowerName = file?.name.toLowerCase() ?? "";
@@ -299,7 +343,7 @@ export default function HomePage() {
         if (signal.aborted) return;
         setApiHealth("online");
         datasetId = imported.dataset_id ?? null;
-        saveRecentAnalysis(imported, source.url);
+        pending = imported;
       } else if (file && lowerName.endsWith(".pdf")) {
         const pdfResult = await uploadPdfFile(file, source.kind === "file" ? source.table : null, signal);
         if (signal.aborted) return;
@@ -316,7 +360,7 @@ export default function HomePage() {
           return;
         }
         datasetId = pdfResult.dataset_id;
-        saveRecentAnalysis({
+        pending = {
           dataset_id: datasetId,
           filename: pdfResult.filename,
           file_size_bytes: pdfResult.file_size_bytes,
@@ -325,27 +369,62 @@ export default function HomePage() {
           columns: pdfResult.columns,
           preview_rows: pdfResult.preview_rows,
           table_name: pdfResult.table_name ?? null,
-        });
+        };
       } else if (file && lowerName.endsWith(".xlsx")) {
         const excelResult = await uploadExcelFile(file, source.kind === "file" ? source.sheet : null, signal);
         if (signal.aborted) return;
         setApiHealth("online");
         datasetId = excelResult.dataset_id ?? null;
-        saveRecentAnalysis(excelResult);
+        pending = excelResult;
       } else if (file) {
-        const uploadResult = await uploadCsvFile(file, signal);
+        const check = await inspectCsv(file);
+        signal.throwIfAborted();
+        const excluded = check.headerStart || check.candidates.length ? await ask(check) : new Set<number>();
+        const uploadResult = await checkedUpload(check, excluded);
         if (signal.aborted) return;
         setApiHealth("online");
         datasetId = uploadResult.dataset_id ?? null;
-        saveRecentAnalysis(uploadResult);
+        pending = uploadResult;
       }
 
       if (!datasetId) {
         throw new ApiError("Backend did not return a dataset session identifier.");
       }
-      uploadedRef.current = { source, datasetId };
-
       setActiveStep("structure");
+      // Check extracted table boundaries before making the dataset available in Recents.
+      // CSV files were already scanned in full before upload.
+      if (pending && !lowerName.endsWith(".csv") && pending.row_count) {
+        const first = pending.preview_rows;
+        const tail = pending.row_count > first.length
+          ? (await fetchDatasetRows(datasetId, "current", Math.max(0, pending.row_count - 20), 20, signal)).rows
+          : [];
+        if ([...first, ...tail].some((row) => summaryLabel(Object.values(row)))) {
+          const original = await originalTableCsv(datasetId, signal);
+          const name = pending.filename.replace(/\.[^.]+$/, "") + "-reviewed.csv";
+          const check = await inspectCsv(new File([original], name, { type: "text/csv" }));
+          if (check.header.length !== pending.column_count || check.rows !== pending.row_count || !check.candidates.length) {
+            throw new ApiError("Couldn’t verify the extracted table. Check the totals and upload a CSV instead.");
+          }
+          const excluded = await ask(check, true);
+          if (excluded.size) {
+            const filtered = await checkedUpload(check, excluded);
+            if (!filtered.dataset_id) throw new ApiError("Couldn’t save the reviewed copy. Please retry.");
+            const originalId = datasetId;
+            pending = filtered;
+            datasetId = filtered.dataset_id;
+            void deleteDataset(originalId).catch(() => undefined);
+            // Reject a round trip if CSV type inference changed even one retained cell.
+            const snapshot = await originalTableCsv(datasetId, signal);
+            if (await snapshot.text() !== await reviewedFile(check, excluded).text()) {
+              throw new ApiError("The CSV copy changed some values. Retry and keep the original rows, or upload a corrected file.");
+            }
+          }
+        }
+      }
+      signal.throwIfAborted();
+      if (pending) saveRecentAnalysis(pending, source.kind === "gsheet" ? source.url : null);
+      pending = null;
+      uploadedRef.current = { source, datasetId };
       await fetchDatasetState(datasetId, signal);
 
       setActiveStep("quality");
@@ -358,6 +437,7 @@ export default function HomePage() {
       if (signal.aborted) return;
       navigateSmoothly(`/workspace?datasetId=${encodeURIComponent(datasetId)}`);
     } catch (error) {
+      if (pending?.dataset_id) void deleteDataset(pending.dataset_id).catch(() => undefined);
       // Cancelled by the user: the cancel handler already reset the screen.
       if (signal.aborted || (error instanceof DOMException && error.name === "AbortError")) return;
       inFlightRef.current = false;
@@ -429,7 +509,17 @@ export default function HomePage() {
       <Navbar apiHealth={apiHealth} maxUploadMb={maxUploadMb} variant="minimal" />
 
       <main className="mx-auto flex min-h-[calc(100dvh-4rem)] max-w-6xl flex-col justify-center px-5 py-10 sm:px-8 sm:py-12">
-        {!isProcessing || (!selectedFile && !sheetLink) ? (
+        {review ? (
+          <ImportReview check={review.check} extracted={review.extracted} onConfirm={review.confirm}
+            onCancel={() => {
+              abortRef.current?.abort();
+              inFlightRef.current = false;
+              setReview(null);
+              setIsProcessing(false);
+              setSheetLink(null);
+              handleSelectFile(null);
+            }} />
+        ) : !isProcessing || (!selectedFile && !sheetLink) ? (
           <>
           <FileIntakeStage
             maxUploadMb={maxUploadMb}
@@ -439,6 +529,12 @@ export default function HomePage() {
             onSelectFile={handleSelectFile}
             onClearError={() => setIntakeError(null)}
             onAnalyze={handleAnalyzeWithLaunch}
+            onSample={() => {
+              const file = sampleSurvey();
+              handleSelectFile(file);
+              setIsProcessing(true);
+              void runAnalysisPipeline({ kind: "file", file, sheet: null, table: null });
+            }}
             excelSheets={excelSheets}
             selectedSheet={selectedSheet}
             sheetsLoading={sheetsLoading}
