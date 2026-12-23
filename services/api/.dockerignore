@@ -1,0 +1,7 @@
+# Only what the image needs: never local secrets, tests or the virtual environment.
+*
+!pyproject.toml
+!app
+**/__pycache__
+**/*.pyc
+**/.env*
