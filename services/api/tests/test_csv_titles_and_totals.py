@@ -18,8 +18,8 @@ from app.services.summary_rows import split_summary_rows
 client = TestClient(app)
 
 
-def _upload(name: str, body: bytes) -> dict:
-    resp = client.post("/api/upload", files={"file": (name, body, "text/csv")})
+def _upload(name: str, body: bytes, **form: str) -> dict:
+    resp = client.post("/api/upload", files={"file": (name, body, "text/csv")}, data=form)
     assert resp.status_code == 200, resp.text
     return resp.json()
 
@@ -48,6 +48,15 @@ def test_grand_total_row_is_left_out_of_a_csv() -> None:
     assert body["row_count"] == 3
     assert [row["Order ID"] for row in body["preview_rows"]] == ["OD1", "OD2", "OD3"]
     assert any("total" in note.lower() for note in body["notes"])
+
+
+def test_total_rows_stay_when_the_user_chose_to_keep_them() -> None:
+    """The import review lets people keep a row that looks like a total; the reader must not overrule it."""
+    body = _upload("orders.csv", ORDERS, keep_total_rows="true")
+    assert body["row_count"] == 4
+    assert body["preview_rows"][3]["Customer"] == "Grand Total"
+    # Titles are still skipped, and nothing claims a total was left out.
+    assert body["notes"] == ["Skipped 1 title line above the column names."]
 
 
 GERMAN = (
@@ -95,8 +104,9 @@ def test_statement_summary_row_counts_as_a_total() -> None:
     assert removed == [body[3]]
 
 
-def test_exported_script_reads_titles_and_totals_like_the_app(tmp_path: Path) -> None:
-    dataset_id = _upload("orders.csv", ORDERS)["dataset_id"]
+@pytest.mark.parametrize("keep_total_rows", ["false", "true"])
+def test_exported_script_reads_titles_and_totals_like_the_app(tmp_path: Path, keep_total_rows: str) -> None:
+    dataset_id = _upload("orders.csv", ORDERS, keep_total_rows=keep_total_rows)["dataset_id"]
     applied = client.post(
         f"/api/datasets/{dataset_id}/clean/apply",
         json={"operations": [{"operation_type": "trim_whitespace", "columns": []}]},
@@ -120,6 +130,7 @@ def test_exported_script_reads_titles_and_totals_like_the_app(tmp_path: Path) ->
     )
     assert result.returncode == 0, result.stderr
     assert output.read_bytes() == app_output
+    assert (b"Grand Total" in app_output) == (keep_total_rows == "true")
 
 
 def test_notes_stay_with_the_dataset_for_the_workspace_page() -> None:

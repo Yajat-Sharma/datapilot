@@ -49,6 +49,8 @@ class DatasetSession:
     last_accessed: float = field(default_factory=monotonic)
     # How the file was read, in plain words ("Left out 1 total row ..."), shown on the workspace.
     import_notes: list[str] = field(default_factory=list)
+    # The user chose to keep rows that look like totals; exported scripts must read them too.
+    keep_total_rows: bool = False
     # Result of applying every suggested fix to the original; the original never changes, so it is
     # computed once per session (see app.services.auto_clean).
     auto_clean_cache: object | None = None
@@ -171,7 +173,12 @@ class DatasetStore:
                 raise DatasetNotFoundError(dataset_id)
 
     def create_session(
-        self, filename: str, file_size_bytes: int, df: pd.DataFrame, notes: list[str] | None = None
+        self,
+        filename: str,
+        file_size_bytes: int,
+        df: pd.DataFrame,
+        notes: list[str] | None = None,
+        keep_total_rows: bool = False,
     ) -> DatasetSession:
         dataset_id = uuid4().hex
         immutable_original = df.copy(deep=True)
@@ -196,6 +203,7 @@ class DatasetStore:
             original_df=immutable_original,
             snapshots=[initial_snapshot],
             import_notes=list(notes or []),
+            keep_total_rows=keep_total_rows,
         )
 
         with self._lock:

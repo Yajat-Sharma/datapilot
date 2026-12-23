@@ -533,7 +533,9 @@ def get_cleaning_recipe(
     session = store.get_session(dataset_id)
     operations = session_operations(session)
 
-    python_script = generate_pandas_recipe_script(session.filename, operations)
+    python_script = generate_pandas_recipe_script(
+        session.filename, operations, keep_total_rows=session.keep_total_rows
+    )
     summary = (
         f"{len(operations)} reproducible step(s) across v0 → v{session.current_snapshot.version}."
         if operations

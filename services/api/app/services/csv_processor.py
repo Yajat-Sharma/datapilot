@@ -114,14 +114,20 @@ async def _write_temp_csv(upload_file: UploadFile, temp_path: Path, max_bytes: i
 
 
 def _parse_csv_and_store(
-    temp_path: Path, filename: str, file_size_bytes: int, preview_limit: int
+    temp_path: Path,
+    filename: str,
+    file_size_bytes: int,
+    preview_limit: int,
+    keep_total_rows: bool = False,
 ) -> UploadPreviewResponse:
     """Read the temp CSV with Pandas, store an immutable session copy, and return a preview."""
     encoding = _detect_encoding(temp_path)
 
     try:
         notes: list[str] = []
-        df = read_csv_lossless(str(temp_path), encoding=encoding, notes=notes)
+        df = read_csv_lossless(
+            str(temp_path), encoding=encoding, notes=notes, keep_total_rows=keep_total_rows
+        )
     except pd.errors.EmptyDataError as exc:
         raise CSVValidationError(
             "The uploaded CSV file contains no columns or readable data.",
@@ -146,6 +152,7 @@ def _parse_csv_and_store(
         file_size_bytes=file_size_bytes,
         df=df,
         notes=notes,
+        keep_total_rows=keep_total_rows,
     )
 
     return UploadPreviewResponse(
@@ -161,7 +168,7 @@ def _parse_csv_and_store(
 
 
 async def process_uploaded_csv(
-    upload_file: UploadFile, settings: Settings
+    upload_file: UploadFile, settings: Settings, keep_total_rows: bool = False
 ) -> UploadPreviewResponse:
     """Validate, temporarily store, parse, register session, and clean up temp upload."""
     clean_filename = _sanitize_filename(upload_file.filename)
@@ -180,4 +187,5 @@ async def process_uploaded_csv(
             filename=clean_filename,
             file_size_bytes=file_size_bytes,
             preview_limit=settings.preview_row_limit,
+            keep_total_rows=keep_total_rows,
         )

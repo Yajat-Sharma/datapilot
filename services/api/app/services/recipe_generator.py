@@ -81,7 +81,9 @@ def csv_source_name(filename: str) -> str:
     return path.name if path.suffix.lower() == ".csv" else f"{path.stem or 'dataset'}.csv"
 
 
-def generate_pandas_recipe_script(filename: str, operations: list[CleaningOperation]) -> str:
+def generate_pandas_recipe_script(
+    filename: str, operations: list[CleaningOperation], keep_total_rows: bool = False
+) -> str:
     """Render a runnable Pandas script reproducing the exact applied cleaning steps."""
     lines: list[str] = [
         '"""Auto-generated reproducible DataPilot cleaning recipe.',
@@ -111,7 +113,15 @@ def generate_pandas_recipe_script(filename: str, operations: list[CleaningOperat
         '    """Read a CSV exactly as DataPilot does on upload."""',
         "    with open(path, 'rb') as handle:",
         "        raw = handle.read()",
-        "    return read_csv_lossless(path, encoding=detect_text_encoding(raw))",
+        *(
+            [
+                "    # You kept rows that look like totals when importing, so they are kept here too.",
+                "    # Any rows you left out in that review must be deleted from the input file first.",
+                "    return read_csv_lossless(path, encoding=detect_text_encoding(raw), keep_total_rows=True)",
+            ]
+            if keep_total_rows
+            else ["    return read_csv_lossless(path, encoding=detect_text_encoding(raw))"]
+        ),
         "",
         "",
         "def clean_dataset(df: pd.DataFrame) -> pd.DataFrame:",

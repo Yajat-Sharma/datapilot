@@ -24,11 +24,16 @@ _limited = [Depends(upload_rate_limit)]
 @router.post("/upload", dependencies=_limited, response_model=UploadPreviewResponse)
 async def upload_csv(
     file: UploadFile = File(..., description="CSV file to validate and preview"),
+    keep_total_rows: bool = Form(
+        default=False, description="Keep rows that look like totals (left out by default)"
+    ),
     settings: Settings = Depends(upload_settings),
 ) -> UploadPreviewResponse:
     """Validate an uploaded CSV file, extract metadata, and return the first 10 rows."""
     try:
-        return await process_uploaded_csv(upload_file=file, settings=settings)
+        return await process_uploaded_csv(
+            upload_file=file, settings=settings, keep_total_rows=keep_total_rows
+        )
     finally:
         await file.close()
 

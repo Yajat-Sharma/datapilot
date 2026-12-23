@@ -215,14 +215,19 @@ def detect_text_encoding(raw: bytes) -> str:
 
 
 def read_csv_lossless(
-    path: str, encoding: str, sep: str | None = None, notes: list[str] | None = None
+    path: str,
+    encoding: str,
+    sep: str | None = None,
+    notes: list[str] | None = None,
+    keep_total_rows: bool = False,
 ) -> pd.DataFrame:
     """Read a CSV with every cell as text (only empty cells missing), then infer types losslessly.
 
     The delimiter is sniffed unless ``sep`` is given. ``index_col=False`` stops pandas from
     turning the first column into the index when rows have one more field than the header.
     Title lines above the column names and total rows are left out; when ``notes`` is given, a
-    plain-language line is added for each.
+    plain-language line is added for each. ``keep_total_rows`` keeps rows that look like totals,
+    for when the user reviewed them and chose to.
     """
     with open(path, encoding=encoding, newline="") as handle:
         sample = handle.read(_SNIFF_SAMPLE_CHARS)
@@ -243,7 +248,7 @@ def read_csv_lossless(
     )
     raw_df = raw_df.reset_index(drop=True)
     raw_df.columns = [str(col) for col in raw_df.columns]
-    raw_df, removed = _drop_summary_rows(raw_df)
+    raw_df, removed = (raw_df, 0) if keep_total_rows else _drop_summary_rows(raw_df)
     if notes is not None:
         # Blank lines above the table are skipped too, but only the titles are worth a mention.
         titles = sum(1 for line in sample.splitlines()[:skip] if line.strip(" \t,;|\ufeff"))
